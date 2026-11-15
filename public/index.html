@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>iCampus</title>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/favicon.png" />
+    <meta name="theme-color" content="#f54b02" />
+    <style>
+      html, body, #root {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        overflow-x: hidden;
+      }
+      /* React Native Web's app root is flex: 1, so its parent must be flex
+         for the app to fill the window (otherwise it stops part-way down). */
+      #root {
+        display: flex;
+        flex-direction: column;
+      }
+      /* TextInput renders <input>/<textarea>; drop the browser's dark focus
+         outline so inputs keep the border colours set in their styles. */
+      input:focus,
+      input:focus-visible,
+      textarea:focus,
+      textarea:focus-visible {
+        outline: none !important;
+      }
+      /* Desktop (mouse/trackpad): always show slim vertical scrollbars. Most
+         lists set showsVerticalScrollIndicator={false}, which React Native Web
+         turns into hidden scrollbars, leaving no hint that a panel scrolls.
+         Horizontal bars stay hidden (height: 0): carousels have their own
+         dots/arrows. Touch devices keep the native overlay behaviour. */
+      @media (pointer: fine) {
+        * {
+          /* Let the ::-webkit-scrollbar rules below apply (Chrome/Edge/Safari). */
+          scrollbar-width: auto !important;
+          scrollbar-color: auto !important;
+        }
+        ::-webkit-scrollbar {
+          display: block !important;
+          width: 8px !important;
+          height: 0 !important;
+          background: transparent;
+        }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb {
+          background: rgba(245, 75, 2, 0.3);
+          border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(245, 75, 2, 0.55); }
+      }
+      /* Icon fonts, copied into dist/fonts by scripts/build-web.js. The
+         family names are what the icon libraries use on web. */
+      @font-face { font-family: 'MaterialIcons'; src: url('/fonts/MaterialIcons.ttf') format('truetype'); }
+      @font-face { font-family: 'MaterialCommunityIcons'; src: url('/fonts/MaterialCommunityIcons.ttf') format('truetype'); }
+      @font-face { font-family: 'antfill'; src: url('/fonts/antfill.ttf') format('truetype'); }
+      @font-face { font-family: 'antoutline'; src: url('/fonts/antoutline.ttf') format('truetype'); }
+    </style>
+  </head>
+  <body>
+    <!-- This is the container element where React Native Web mounts your App -->
+    <div id="root"></div>
+    <script src="/bundle.js"></script>
+  </body>
+</html>
