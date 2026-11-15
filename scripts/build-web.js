@@ -27,7 +27,14 @@ for (const font of [
 }
 
 const result = spawnSync(
-  path.join(root, 'node_modules', '.bin', 'react-native.cmd'),
+  // npm creates "react-native.cmd" on Windows and plain "react-native"
+  // elsewhere (e.g. Linux on Render).
+  path.join(
+    root,
+    'node_modules',
+    '.bin',
+    process.platform === 'win32' ? 'react-native.cmd' : 'react-native',
+  ),
   [
     'bundle',
     '--reset-cache',
