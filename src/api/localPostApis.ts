@@ -1501,19 +1501,25 @@ export const submitReviewApi = async (
     });
 
     clearTimeout(timeoutId);
-    const result = await response.json();
+    const result = await response.json().catch(() => null);
 
     if (!response.ok) {
+      // Server-side failures can carry internal wording; keep what the
+      // user sees short and friendly. 4xx messages are user-facing
+      // (e.g. "Rating must be between 1 and 5") so pass those through.
       return {
         success: false,
-        message: result?.message || 'Failed to submit review.',
+        message:
+          response.status >= 500 || !result?.message
+            ? "We couldn't save your review right now. Please try again."
+            : result.message,
         status: response.status,
       };
     }
 
     return {
       success: true,
-      message: result?.message || 'Review submitted successfully.',
+      message: result?.message || 'Review posted.',
       status: response.status,
       reviewId: result?.reviewId,
     };
@@ -1521,13 +1527,13 @@ export const submitReviewApi = async (
     clearTimeout(timeoutId);
 
     if (error.name === 'AbortError') {
-      return { success: false, aborted: true, message: 'Review submission request timed out.' };
+      return { success: false, aborted: true, message: 'This is taking too long. Please try again.' };
     }
 
     console.error('Error invoking submitReviewApi:', error);
     return {
       success: false,
-      message: error?.message || 'Network error during review submission.',
+      message: 'Check your connection and try again.',
     };
   }
 };

@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Image,
+  Linking,
   ScrollView,
   Share,
   StyleSheet,
@@ -44,6 +45,8 @@ import { RAIL_WIDTH } from './DesktopShell';
 import { ProfileUrlEditor } from '../ProfileUrlEditor';
 import { getProfileLinks, PROFILE_PATH } from '../../utils/profileLinks';
 import type { AdItem } from '../../types/firebase';
+import { IconOutline } from '@ant-design/icons-react-native';
+import { SOCIAL_LINKS } from '../../config/socialLinks';
 
 const CARD_INNER_WIDTH = RAIL_WIDTH - 32;
 
@@ -241,10 +244,44 @@ const GoHomeCard = () => {
 
 const RailFooter = () => {
   const { colors } = useTheme();
+  const navigation = useNavigation<any>();
   return (
-    <Text style={[styles.footer, { color: colors.text }]}>
-      iCampus © {new Date().getFullYear()}
-    </Text>
+    <View style={styles.footerWrap}>
+      <View style={styles.footerSocialRow}>
+        {SOCIAL_LINKS.map(link => (
+          <TouchableOpacity
+            key={link.key}
+            onPress={() => Linking.openURL(link.url)}
+            style={[styles.footerSocialBtn, { borderColor: colors.border + '66' }]}
+            accessibilityRole="link"
+            accessibilityLabel={link.label}
+            hitSlop={4}
+          >
+            <IconOutline name={link.icon} size={16} color={colors.primary} />
+          </TouchableOpacity>
+        ))}
+      </View>
+      <View style={styles.footerLinkRow}>
+        <Text
+          style={[styles.footerLink, { color: colors.text }]}
+          onPress={() => navigation.navigate('PrivacyPolicy')}
+          accessibilityRole="link"
+        >
+          Privacy Policy
+        </Text>
+        <Text style={[styles.footerLink, { color: colors.text }]}>·</Text>
+        <Text
+          style={[styles.footerLink, { color: colors.text }]}
+          onPress={() => navigation.navigate('TermsOfService')}
+          accessibilityRole="link"
+        >
+          Terms of Service
+        </Text>
+      </View>
+      <Text style={[styles.footer, { color: colors.text }]}>
+        iCampus © {new Date().getFullYear()}
+      </Text>
+    </View>
   );
 };
 
@@ -1159,6 +1196,23 @@ const styles = StyleSheet.create({
   emptyLine: { alignItems: 'center', gap: 6, paddingVertical: 14 },
   emptyText: { fontSize: 12.5, opacity: 0.7, textAlign: 'center' },
   footer: { fontSize: 11, opacity: 0.6, textAlign: 'center' },
+  footerWrap: { alignItems: 'center', gap: 8, paddingTop: 4 },
+  footerSocialRow: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
+  footerSocialBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  footerLinkRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  footerLink: { fontSize: 11, opacity: 0.75 },
   notifRow: { flexDirection: 'row', gap: 8, paddingVertical: 9 },
   notifDot: { width: 7, height: 7, borderRadius: 4, marginTop: 6 },
   notifTitle: { fontSize: 13, fontWeight: '700' },

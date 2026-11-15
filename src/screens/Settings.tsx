@@ -23,6 +23,7 @@ import { useTheme } from '../context/ThemeContext';
 import { IconOutline } from '@ant-design/icons-react-native';
 import { canManageSubscriptions } from '../utils/subscriptionAccess';
 import { centeredColumn } from '../utils/layout';
+import { SOCIAL_LINKS } from '../config/socialLinks';
 
 export const SectionHeader = ({ title }: { title: string }) => {
   const { colors } = useTheme();
@@ -158,48 +159,21 @@ export const Settings = () => {
             expandable={true}
             expandedContent={
               <>
-                <TouchableOpacity
-                  onPress={() => Linking.openURL('mailto:support@example.com')}
-                  style={styles.socialButton}
-                >
-                  <IconOutline name="mail" size={22} color={colors.primary} />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() =>
-                    Linking.openURL('https://twitter.com/yourhandle')
-                  }
-                  style={styles.socialButton}
-                >
-                  <IconOutline
-                    name="twitter"
-                    size={22}
-                    color={colors.primary}
-                  />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() =>
-                    Linking.openURL('https://linkedin.com/company/yourcompany')
-                  }
-                  style={styles.socialButton}
-                >
-                  <IconOutline
-                    name="linkedin"
-                    size={22}
-                    color={colors.primary}
-                  />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() =>
-                    Linking.openURL('https://instagram.com/yourhandle')
-                  }
-                  style={styles.socialButton}
-                >
-                  <IconOutline
-                    name="instagram"
-                    size={22}
-                    color={colors.primary}
-                  />
-                </TouchableOpacity>
+                {SOCIAL_LINKS.map(link => (
+                  <TouchableOpacity
+                    key={link.key}
+                    onPress={() => Linking.openURL(link.url)}
+                    style={styles.socialButton}
+                    accessibilityRole="link"
+                    accessibilityLabel={link.label}
+                  >
+                    <IconOutline
+                      name={link.icon}
+                      size={22}
+                      color={colors.primary}
+                    />
+                  </TouchableOpacity>
+                ))}
               </>
             }
           />
