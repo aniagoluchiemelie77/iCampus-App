@@ -254,7 +254,6 @@ export const AppDataProvider = ({ user, children }: AppDataProviderProps) => {
       selectedSize || product.physicalDetails?.sizes?.[0] || undefined;
     const resolvedColor =
       selectedColor || product.physicalDetails?.colors?.[0] || undefined;
-    console.log('Action: ', action);
 
     if (action === 'add') {
       const newItem: CartItem = {
@@ -274,7 +273,6 @@ export const AppDataProvider = ({ user, children }: AppDataProviderProps) => {
 
     const updatedUser = { ...currentUserRef.current, cart: newCart };
     currentUserRef.current = updatedUser;
-    console.log('New cart Item: ', newCart);
     setCurrentUser(updatedUser);
     dispatch(setUser(updatedUser));
     await AsyncStorage.setItem('user', JSON.stringify(updatedUser));
@@ -284,7 +282,6 @@ export const AppDataProvider = ({ user, children }: AppDataProviderProps) => {
       selectedColor: resolvedColor,
       quantity: 1,
     });
-    console.log('Toggle cart action result: ', result.data);
 
     if (!result.success) {
       const rollbackUser = { ...currentUserRef.current, cart: previousCart };
@@ -362,18 +359,12 @@ export const AppDataProvider = ({ user, children }: AppDataProviderProps) => {
       ? previousFavorites.filter(id => id !== productId)
       : [...previousFavorites, productId];
 
-    console.log(
-      'Action: ',
-      isFavorited ? 'Remove from Favorites' : 'Add to Favorites',
-    );
-
     const updatedUser = { ...currentUser, favorites: newFavorites };
     setCurrentUser(updatedUser);
     dispatch(setUser(updatedUser));
     await AsyncStorage.setItem('user', JSON.stringify(updatedUser));
 
     const result = await toggleFavoriteAPI(productId);
-    console.log('Toggle Favorite Result: ', result?.data);
     if (!result.success) {
       const rollbackUser = { ...currentUser, favorites: previousFavorites };
       setCurrentUser(rollbackUser);
@@ -507,10 +498,6 @@ export const AppDataProvider = ({ user, children }: AppDataProviderProps) => {
               );
             }
           }
-
-          console.log(
-            `Catalog sync complete: ${syncedCount} cached, ${failedCount} skipped.`,
-          );
           await AsyncStorage.setItem('CATALOG_SYNC_TIME', now.toString());
         }
       }

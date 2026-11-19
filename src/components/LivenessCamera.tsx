@@ -1,4 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   StyleProp,
@@ -18,6 +26,7 @@ import {
 import {
   CHALLENGE_TEXT,
   HINT_TEXT,
+  LivenessChallenge,
   LivenessFace,
   LivenessState,
   createLivenessState,
@@ -25,6 +34,26 @@ import {
 } from '../utils/liveness';
 
 export type LivenessResult = 'passed' | 'unavailable';
+
+/** What the check is doing, for screens that draw their own UI (`chromeless`). */
+export interface LivenessProgress {
+  phase: LivenessState['phase'];
+  /** The current challenge, while one is running. */
+  challenge: LivenessChallenge | null;
+  /** 0–1: face found, each challenge, then holding still. */
+  fraction: number;
+  /** Long instruction (same text the built-in overlay shows). */
+  instruction: string;
+  /** Problem to fix ("Move a little closer"), if any. */
+  hint: string | null;
+  /** No face detector: the caller must offer a capture button. */
+  manualMode: boolean;
+}
+
+export interface LivenessCameraHandle {
+  /** Manual mode only: take the photo now. */
+  capture: () => void;
+}
 
 interface Props {
   /** Camera runs only while true. */
@@ -36,6 +65,9 @@ interface Props {
   onCaptured: (filePath: string, liveness: LivenessResult) => void;
   /** Too many failed attempts, or the camera failed. */
   onFailed: (message: string) => void;
+  /** Hide the built-in oval, instructions and shutter; report via onProgress. */
+  chromeless?: boolean;
+  onProgress?: (progress: LivenessProgress) => void;
 }
 
 // No frames from the detector within this time = treat it as unavailable.
@@ -61,7 +93,10 @@ const createDetectorOutput = (options: any) => {
  * random action (turn head / smile) before the photo is taken automatically.
  * Defeats holding up a photo of someone else. See utils/liveness.ts.
  */
-export const LivenessCamera = ({ isActive, busy = false, style, onCaptured, onFailed }: Props) => {
+export const LivenessCamera = forwardRef<LivenessCameraHandle, Props>(function LivenessCamera(
+  { isActive, busy = false, style, onCaptured, onFailed, chromeless = false, onProgress },
+  ref,
+) {
   const device = useCameraDevice('front');
   // Selfies are resized to 512px before upload, so HD is plenty and fast.
   const photoOutput = usePhotoOutput({
@@ -161,6 +196,14 @@ export const LivenessCamera = ({ isActive, busy = false, style, onCaptured, onFa
     [manualMode, detectorOutput, photoOutput],
   );
 
+  useImperativeHandle(ref, () => ({ capture: () => capture('unavailable') }), [capture]);
+
+  const onProgressRef = useRef(onProgress);
+  onProgressRef.current = onProgress;
+  useEffect(() => {
+    onProgressRef.current?.(toProgress(view, manualMode));
+  }, [view, manualMode]);
+
   if (!device) {
     return (
       <View style={[styles.fallback, style]}>
@@ -181,6 +224,14 @@ export const LivenessCamera = ({ isActive, busy = false, style, onCaptured, onFa
           : '';
   const ovalColor =
     view.phase === 'center' || view.phase === 'done' ? '#2ecc71' : view.hint ? '#f5a623' : '#ffffff';
+
+  if (chromeless) {
+    return (
+      <View style={[styles.container, style]}>
+        <Camera style={StyleSheet.absoluteFill} device={device} isActive={isActive} outputs={outputs} />
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.container, style]}>
@@ -230,7 +281,7 @@ export const LivenessCamera = ({ isActive, busy = false, style, onCaptured, onFa
       </View>
     </View>
   );
-};
+});
 
 const toView = (s: LivenessState) => ({
   phase: s.phase,
@@ -238,6 +289,38 @@ const toView = (s: LivenessState) => ({
   hint: s.hint,
   challenges: s.challenges,
 });
+
+const toProgress = (view: ReturnType<typeof toView>, manualMode: boolean): LivenessProgress => {
+  const challenge = view.phase === 'challenge' ? view.challenges[view.index] ?? null : null;
+  // Steps: find face, each challenge, hold still.
+  const steps = view.challenges.length + 2;
+  const done =
+    view.phase === 'searching'
+      ? 0
+      : view.phase === 'challenge'
+        ? 1 + view.index
+        : view.phase === 'center'
+          ? steps - 1
+          : view.phase === 'done'
+            ? steps
+            : 0;
+  return {
+    phase: view.phase,
+    challenge,
+    fraction: manualMode ? 0 : done / steps,
+    instruction: manualMode
+      ? 'Face the camera and tap the button'
+      : view.phase === 'searching'
+        ? 'Fit your face inside the circle'
+        : view.phase === 'center' || view.phase === 'done'
+          ? 'Now look straight at the camera'
+          : challenge
+            ? CHALLENGE_TEXT[challenge]
+            : '',
+    hint: view.hint ? HINT_TEXT[view.hint] : null,
+    manualMode,
+  };
+};
 
 const styles = StyleSheet.create({
   container: { overflow: 'hidden', backgroundColor: '#000' },

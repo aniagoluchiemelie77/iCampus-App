@@ -1,10 +1,11 @@
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { storage } from "../services/firebaseConfig"; 
-import {CLOUDINARY_CLOUD_NAME, CLOUDINARY_UPLOAD_PRESET} from '../config/environment';
+import { storage, ensureFirebaseUploadSession } from "../services/firebaseConfig";
 import { appendFile, mimeFromUri, uploadExtension } from './formDataFile';
+import { appendCloudinarySignature, getCloudinarySignature } from './secureApi';
 
 export const uploadToFirebase = async (fileUri: string, folder: string = "uploads") => {
   try {
+    await ensureFirebaseUploadSession();
     const response = await fetch(fileUri);
     const blob = await response.blob();
     const filename = fileUri.split('/').pop() || Date.now().toString();
@@ -21,6 +22,7 @@ export const uploadToFirebase = async (fileUri: string, folder: string = "upload
 };
 export const uploadFileToFirebaseClient = async (fileUri: string, folder: string = "digital-products") => {
   try {
+    await ensureFirebaseUploadSession();
     const filename = fileUri.split('/').pop() || `${Date.now()}.mp4`;
     const fileExtension = filename.split('.').pop() || 'dat';
     const uniqueName = `${Date.now()}-${Math.random().toString(36).substring(7)}.${fileExtension}`;
@@ -58,22 +60,22 @@ export const uploadToCloudinaryWithProgress = async (
   onProgress?: (fraction: number) => void,
 ): Promise<string> => {
   const fileExtension = uploadExtension(fileUri, mediaType);
-  const uniqueName = `${Date.now()}-${Math.random().toString(36).substring(7)}`;
+  // Short-lived signature from the backend: fixes the folder, file name and
+  // allowed formats, so the upload can't be repurposed.
+  const sig = await getCloudinarySignature(folder, mediaType);
 
   const formData = new FormData();
   // On web this reads the blob: URI into a File (see utils/formDataFile).
   await appendFile(formData, 'file', {
     uri: fileUri,
     type: mimeFromUri(fileUri, mediaType),
-    name: `${uniqueName}.${fileExtension}`,
+    name: `${sig.public_id}.${fileExtension}`,
   });
-  formData.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
-  formData.append('folder', folder);
-  formData.append('public_id', uniqueName);
+  appendCloudinarySignature(formData, sig);
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/auto/upload`);
+    xhr.open('POST', `https://api.cloudinary.com/v1_1/${sig.cloudName}/auto/upload`);
     xhr.upload.onprogress = event => {
       if (event.lengthComputable && event.total > 0) {
         onProgress?.(Math.min(1, event.loaded / event.total));
@@ -99,28 +101,23 @@ export const uploadToCloudinaryWithProgress = async (
   });
 };
 
-//For development purposes only
+/** Image upload to Cloudinary using a short-lived signature from the backend. */
 export const uploadToCloudinary = async (
   fileUri: string, 
   folder: string = "uploads"
 ) => {
-  const cloudName = CLOUDINARY_CLOUD_NAME;
-  const uploadPreset = CLOUDINARY_UPLOAD_PRESET;
-
   try {
     const fileExtension = uploadExtension(fileUri, 'image');
-    const uniqueName = `${Date.now()}-${Math.random().toString(36).substring(7)}`;
+    const sig = await getCloudinarySignature(folder, 'image');
     const formData = new FormData();
     await appendFile(formData, 'file', {
       uri: fileUri,
       type: mimeFromUri(fileUri, 'image'),
-      name: `${uniqueName}.${fileExtension}`,
+      name: `${sig.public_id}.${fileExtension}`,
     });
-    formData.append("upload_preset", uploadPreset);
-    formData.append("folder", folder);
-    formData.append("public_id", uniqueName);
+    appendCloudinarySignature(formData, sig);
     const cloudinaryResponse = await fetch(
-      `https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`,
+      `https://api.cloudinary.com/v1_1/${sig.cloudName}/auto/upload`,
       {
         method: "POST",
         body: formData,

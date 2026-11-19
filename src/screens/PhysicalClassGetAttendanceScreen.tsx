@@ -27,9 +27,12 @@ import { PageHeader } from '../components/PageHeader';
 import { AttendanceWebNotice } from '../components/AttendanceWebNotice';
 import {
   BLE_ATTENDANCE_SUPPORTED,
+  BeaconConfig,
   beaconNameFor,
   ensureBluetoothOn,
   ensureBluetoothPermissions,
+  msUntilNextBeaconWindow,
+  rotatingBeaconName,
 } from '../utils/attendance';
 import {
   markAttendanceSessionEnded,
@@ -72,9 +75,16 @@ export const PhysicalAttendanceManager = ({ route, navigation }: Props) => {
   const startAt = resolveLectureTime(lecture, 'start');
 
   // ---- Beacon -------------------------------------------------------------
+  // Set by the server once the session is open: the beacon name then rotates
+  // every window (see utils/attendance.ts). Until then, the fixed name.
+  const beaconConfigRef = useRef<BeaconConfig | null>(null);
+  const [beaconRotation, setBeaconRotation] = useState(0);
+  const currentBeaconName = () =>
+    beaconConfigRef.current ? rotatingBeaconName(beaconConfigRef.current) : beaconNameFor(lecture.id);
+
   const startBeacon = async () => {
     try {
-      NativeProperty.setName(beaconNameFor(lecture.id));
+      NativeProperty.setName(currentBeaconName());
       NativeProperty.addService(SERVICE_UUID, true);
       await NativeProperty.start();
       return true;
@@ -95,11 +105,36 @@ export const PhysicalAttendanceManager = ({ route, navigation }: Props) => {
     }
   };
 
+  /** Re-advertises under the current rotating name. */
+  const rotateBeacon = async () => {
+    stopBeacon();
+    try {
+      NativeProperty.setName(currentBeaconName());
+      await NativeProperty.start();
+    } catch (error) {
+      console.warn('BLE beacon rotation failed:', error);
+    }
+  };
+
+  // Rotate at each window boundary while the session runs.
+  useEffect(() => {
+    const config = beaconConfigRef.current;
+    if (status !== 'fetching' || !config) return;
+    const t = setTimeout(async () => {
+      await rotateBeacon();
+      setBeaconRotation(n => n + 1);
+    }, msUntilNextBeaconWindow(config) + 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, beaconRotation]);
+
   // ---- Session ------------------------------------------------------------
   const openSession = useCallback(() => {
     socketRef.current?.emit('start_attendance_session', {
       lectureId: lecture.id,
-      lecturerId: user.uid,
+      // This app rotates its beacon name; the server replies with
+      // attendance_beacon_config.
+      beaconVersion: 2,
     });
     markAttendanceSessionStarted(lecture.id);
   }, [socketRef, lecture.id, user.uid]);
@@ -119,6 +154,8 @@ export const PhysicalAttendanceManager = ({ route, navigation }: Props) => {
 
   const endSession = useCallback(() => {
     stopBeacon();
+    // A reopened session gets a fresh secret from the server.
+    beaconConfigRef.current = null;
     socketRef.current?.emit('end_attendance_session', { lectureId: lecture.id });
     markAttendanceSessionEnded(lecture.id);
     setSecondsLeft(0);
@@ -155,11 +192,25 @@ export const PhysicalAttendanceManager = ({ route, navigation }: Props) => {
     const onConnect = () => {
       if (statusRef.current === 'fetching') openSession();
     };
+    const onBeaconConfig = (config: any) => {
+      if (!config?.secret || String(config.lectureId) !== String(lecture.id)) return;
+      beaconConfigRef.current = {
+        lectureId: String(config.lectureId),
+        secret: String(config.secret),
+        windowSeconds: Number(config.windowSeconds) || 30,
+        clockOffsetMs: Number(config.serverTime) ? Number(config.serverTime) - Date.now() : 0,
+      };
+      if (statusRef.current === 'fetching') {
+        rotateBeacon().then(() => setBeaconRotation(n => n + 1));
+      }
+    };
 
+    socket.on('attendance_beacon_config', onBeaconConfig);
     socket.on('student_checked_in', onCheckedIn);
     socket.on('error_response', onError);
     socket.on('connect', onConnect);
     return () => {
+      socket.off('attendance_beacon_config', onBeaconConfig);
       socket.off('student_checked_in', onCheckedIn);
       socket.off('error_response', onError);
       socket.off('connect', onConnect);

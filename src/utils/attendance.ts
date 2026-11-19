@@ -1,4 +1,5 @@
 import { Alert, Linking, Platform } from 'react-native';
+import CryptoJS from 'crypto-js';
 import BleManager from 'react-native-ble-manager';
 import {
   PERMISSIONS,
@@ -37,6 +38,46 @@ export const isLectureBeacon = (deviceName: string | undefined | null, lectureId
   // Current short beacon, or the old long "iCampus-<id>" name.
   return name === beaconNameFor(lectureId) || name === `iCampus-${lectureId}`;
 };
+
+// ---------------------------------------------------------------------------
+// Rotating beacon (TOTP-style)
+// ---------------------------------------------------------------------------
+// When the server gives the lecturer's phone a per-session secret, the beacon
+// name becomes "iC" + a 6-character code that changes every 30 seconds.
+// Students send the codes they heard and the server recomputes them, so a
+// recorded broadcast replayed outside the hall stops working within minutes.
+// Must match utils/attendanceSecurity.js on the backend (shared test vector:
+// secret "a1b2c3d4e5f60718293a4b5c6d7e8f90", lecture "lecture-123",
+// window 60000000 -> "YJPDCZ").
+export interface BeaconConfig {
+  lectureId: string;
+  secret: string;
+  windowSeconds: number;
+  /** Server clock minus this phone's clock, in ms. */
+  clockOffsetMs: number;
+}
+
+export const rotatingBeaconCode = (secret: string, lectureId: string, window: number) => {
+  const hex = CryptoJS.HmacSHA256(`${lectureId}:${window}`, secret).toString(CryptoJS.enc.Hex);
+  return parseInt(hex.slice(0, 8), 16).toString(36).toUpperCase().padStart(6, '0').slice(-6);
+};
+
+export const currentBeaconWindow = (config: BeaconConfig, nowMs = Date.now()) =>
+  Math.floor((nowMs + config.clockOffsetMs) / 1000 / config.windowSeconds);
+
+export const rotatingBeaconName = (config: BeaconConfig, nowMs = Date.now()) =>
+  `iC${rotatingBeaconCode(config.secret, String(config.lectureId), currentBeaconWindow(config, nowMs))}`;
+
+/** Milliseconds until the code changes (for scheduling the next rotation). */
+export const msUntilNextBeaconWindow = (config: BeaconConfig, nowMs = Date.now()) => {
+  const windowMs = config.windowSeconds * 1000;
+  const serverNow = nowMs + config.clockOffsetMs;
+  return windowMs - (serverNow % windowMs);
+};
+
+/** "iC" + 6 characters: a rotating beacon (any lecture; the server decides). */
+export const isRotatingBeaconName = (deviceName: string | undefined | null) =>
+  !!deviceName && /^iC[0-9A-Z]{6}$/.test(deviceName.trim());
 
 /**
  * Bluetooth attendance needs the mobile app: browsers can't advertise BLE, and

@@ -1,13 +1,11 @@
-import axios from 'axios';
 import CryptoJS from 'crypto-js';
-import { EXCHANGERATE_API_KEY, VERVE_SEARCH_API_KEY } from '../config/environment';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+// Rates and BIN lookups go through the backend so their API keys stay off the device.
+import { fetchUsdRates, lookupCardBin } from './secureApi';
 
 const CACHE_KEY = 'EXCHANGE_RATE_CACHE';
 const CACHE_DURATION = 24 * 60 * 60 * 1000;
 
-const API_KEY = EXCHANGERATE_API_KEY;
-const EXCHANGERATE_API_BASE_URL = `https://v6.exchangerate-api.com/v6/${API_KEY}/latest/USD`;
 
 export const currencyMap: Record<string, { code: string; symbol: string }> = {
   'Nigeria': { code: 'NGN', symbol: '₦' },
@@ -65,8 +63,7 @@ const loadUsdRates = async (): Promise<Record<string, number> | null> => {
     }
   } catch {}
   try {
-    const response = await axios.get(EXCHANGERATE_API_BASE_URL);
-    const allRates = response.data?.conversion_rates;
+    const allRates = await fetchUsdRates();
     if (!allRates) return null;
     AsyncStorage.setItem(
       CACHE_KEY,
@@ -110,39 +107,14 @@ export const formatCardNumber = (input: string): string => {
   return cleaned.replace(/(.{4})/g, '$1 ').trim();
 };
 export const fetchCardInfo = async (bin: string) => {
-    try {
-      let cardData = null;
-      // Try BinList first
-      const binlistResponse = await fetch(`https://lookup.binlist.net/${bin}`);
-      if (binlistResponse.ok) {
-        cardData = await binlistResponse.json();
-        console.log('BinList:', cardData);
-        return cardData;
-      }
-
-      // Fallback to APIVerve
-      const apiverveResponse = await fetch(
-        `https://api.apiverve.com/v1/binlookup?bin=${bin}`,
-        {
-          method: 'GET',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-api-key': VERVE_SEARCH_API_KEY, // Replace with your actual key
-          },
-        },
-      );
-
-      if (apiverveResponse.ok) {
-        cardData = await apiverveResponse.json();
-        console.log('APIVerve:', cardData);
-        return cardData;
-      }
-      return null;
-    } catch (err) {
-      console.error('BIN lookup error:', err);
-      return null;
-    }
-  };
+  try {
+    // Only the BIN (first 6–8 digits) ever leaves the device.
+    return await lookupCardBin(String(bin).replace(/\D/g, '').slice(0, 8));
+  } catch (err) {
+    console.error('BIN lookup error:', err);
+    return null;
+  }
+};
 export const validateExpiryMonth = (month: string): string | null => {
   const num = Number(month);
   return /^\d{2}$/.test(month) && num >= 1 && num <= 12

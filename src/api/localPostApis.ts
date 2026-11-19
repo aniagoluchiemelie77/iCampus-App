@@ -99,6 +99,8 @@ interface VerifyFaceResponse {
   faceCount?: number | null;
   lookingAtScreen?: boolean | null;
   suspicious?: string | null;
+  /** Short-lived signed proof for the attendance socket event (attendance checks only). */
+  attendanceProof?: string | null;
 }
 interface ApiResponse {
   success: boolean;
@@ -798,8 +800,6 @@ export const handleForgotPassword = async (email: string) => {
   }
 };
 export const loginUser = async (credentials: any, maxRetries = 3) => {
-  console.log(`iCampus login request: ${baseUrl}users/login`);
-  // A throw here (e.g. no crypto.getRandomValues) skipped the request entirely.
   let attempt = 0;
   const TIMEOUT_MS = await getAdaptiveTimeout();
 
@@ -1843,7 +1843,9 @@ export const downloadAttendanceReport = async (
 export const verifyFacialIdentity = async (
   base64Image: string,
   schoolAvatarUrl: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** For attendance: binds the returned proof to this lecture. */
+  attendance?: { lectureId: string; liveness: 'passed' | 'unavailable' },
 ): Promise<VerifyFaceResponse> => {
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
@@ -1858,6 +1860,7 @@ export const verifyFacialIdentity = async (
         // record (a client-chosen reference could be spoofed). Kept so
         // older backends still work during a rollout.
         targetImageUrl: schoolAvatarUrl,
+        ...(attendance ? { lectureId: String(attendance.lectureId), liveness: attendance.liveness } : {}),
       }),
       signal,
     });
@@ -1884,6 +1887,7 @@ export const verifyFacialIdentity = async (
       faceCount: typeof result.faceCount === 'number' ? result.faceCount : null,
       lookingAtScreen: typeof result.lookingAtScreen === 'boolean' ? result.lookingAtScreen : null,
       suspicious: result.suspicious || null,
+      attendanceProof: typeof result.attendanceProof === 'string' ? result.attendanceProof : null,
     };
   } catch (error: any) {
     if (error.name === 'AbortError') return { verified: false, isError: true, message: 'Request cancelled.' };

@@ -911,7 +911,6 @@ export const fetchUserConnections = async (
     };
   } catch (error: any) {
     if (error.name === 'AbortError') {
-      console.log('Fetch connections request was cancelled.');
       return { success: false, message: 'Cancelled', data: [] };
     }
     console.error('Fetch Connections Error:', error);

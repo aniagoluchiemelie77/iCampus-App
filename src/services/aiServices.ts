@@ -1,30 +1,9 @@
-import { GoogleGenAI } from "@google/genai";
-import { GEMINI_API_KEY } from '../config/environment';
-import ReactNativeBlobUtil from 'react-native-blob-util';
 import type { Question } from '../types/firebase';
+import { appendFile } from '../utils/formDataFile';
+import { secureFetch } from '../utils/secureApi';
 
-const ai = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
-const GEMINI_MODEL = "gemini-3.8-flash";
-
-export const callGeminiAPI = async (prompt: string): Promise<string> => {
-  try {
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: prompt,
-      config: { thinkingConfig: { thinkingBudget: 0 } },
-    });
-
-    const text = response.text;
-    if (!text) {
-      throw new Error("AI returned an empty response.");
-    }
-
-    return text.replace(/```json|```/g, "").trim();
-  } catch (error: any) {
-    console.error("Gemini API Error:", error);
-    throw new Error(error?.message || "Failed to reach AI grading service");
-  }
-};
+// Gemini is called by the backend (POST /v1/secure/ai/extract-assessment-questions)
+// so the API key never ships inside the app.
 
 export interface AssessmentSourceFile {
   uri: string;
@@ -39,34 +18,6 @@ export type ExtractedQuestion = Question & { answerSource: AnswerSource };
 
 // Inline requests are capped at ~20MB including the prompt.
 const MAX_INLINE_BYTES = 18 * 1024 * 1024;
-
-const EXTRACTION_PROMPT = `You are digitising a university test or exam for an online assessment platform.
-Read every page of the attached file(s) and extract EVERY question, in order. Papers often have 30 or more questions; do not stop early or merge questions.
-
-Return ONLY JSON in this exact shape:
-{"questions":[{"type":"MCQ"|"TrueFalse"|"ShortAnswer","questionText":string,"options":string[],"correctAnswer":string,"answerSource":"document"|"ai"|"none"}]}
-
-Rules:
-- type "MCQ" when lettered/numbered options are given; "TrueFalse" for true/false questions; otherwise "ShortAnswer".
-- options: the option texts WITHOUT their labels (drop "A.", "(b)", "iii)" etc.). TrueFalse options are exactly ["True","False"]. ShortAnswer options are [].
-- Keep all mathematical, scientific and special symbols exactly, written as Unicode characters, never LaTeX or images: e.g. × ÷ ± ∓ √ ∛ π θ α β γ Δ λ μ σ Σ Ω ∞ ≈ ≠ ≤ ≥ ∫ ∂ ∑ ∏ → ⇌ ° ′ ″ ∈ ∉ ⊂ ∪ ∩ ∅ ∀ ∃ ¬ ∧ ∨ ⊕ and superscripts/subscripts like x², 10⁻³, H₂O, CO₂, ₙ.
-- Write fractions as a/b, and keep chemical equations and units intact.
-- correctAnswer is REQUIRED for every question:
-  - If the document marks or lists the answer (answer key, ticked/bold/underlined option, "Ans:"), use it and set answerSource "document".
-  - Otherwise work out the correct answer yourself and set answerSource "ai".
-  - Only if a question genuinely cannot be answered (e.g. refers to a missing diagram), use "" and answerSource "none".
-- For MCQ and TrueFalse, correctAnswer MUST be character-for-character identical to one of the options.
-- For ShortAnswer, correctAnswer is the expected answer or key words, kept short.
-- Ignore instructions, headers, page numbers, marks allocations and student-detail fields.
-- If the file contains no questions, return {"questions":[]}.`;
-
-const readAsBase64 = async (file: AssessmentSourceFile) => {
-  // blob-util reads both file:// paths and Android content:// URIs.
-  const path = file.uri.startsWith('file://')
-    ? decodeURIComponent(file.uri.replace('file://', ''))
-    : file.uri;
-  return ReactNativeBlobUtil.fs.readFile(path, 'base64');
-};
 
 const tidy = (value: unknown) =>
   typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
@@ -126,42 +77,32 @@ export const extractAssessmentQuestions = async (
 ): Promise<ExtractedQuestion[]> => {
   if (files.length === 0) return [];
 
-  const parts: any[] = [];
-  const encodedFiles = await Promise.all(files.map(readAsBase64));
-  let totalBytes = 0;
-  for (let index = 0; index < encodedFiles.length; index += 1) {
-    const data = encodedFiles[index];
-    totalBytes += Math.ceil((data.length * 3) / 4);
-    if (totalBytes > MAX_INLINE_BYTES) {
-      throw new Error('These files are too large together. Use fewer pages or compress the PDF (max ~18MB).');
-    }
-    parts.push({ inlineData: { mimeType: files[index].mimeType, data } });
+  const form = new FormData();
+  for (const file of files) {
+    await appendFile(form, 'files', { uri: file.uri, name: file.name, type: file.mimeType });
   }
-  parts.push({ text: EXTRACTION_PROMPT });
 
-  let text: string | undefined;
+  let response: Response;
   try {
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      contents: [{ role: 'user', parts }],
-      config: {
-        responseMimeType: 'application/json',
-        temperature: 0.1,
-        thinkingConfig: { thinkingBudget: 0 },
-      },
-    });
-    text = response.text;
+    response = await secureFetch('ai/extract-assessment-questions', { method: 'POST', body: form });
   } catch (error: any) {
     console.error('Assessment extraction error:', error);
-    throw new Error(error?.message || 'Could not reach the extraction service.');
+    throw new Error('Could not reach the extraction service.');
   }
-  if (!text) throw new Error('No questions could be read from these files.');
-
-  let parsed: any;
+  let parsed: any = {};
   try {
-    parsed = JSON.parse(text.replace(/```json|```/g, '').trim());
+    parsed = await response.json();
   } catch {
-    throw new Error('The extractor returned an unreadable result. Please try again.');
+    parsed = {};
+  }
+  if (response.status === 413) {
+    throw new Error(
+      parsed.error ||
+        `These files are too large together. Use fewer pages or compress the PDF (max ~${Math.round(MAX_INLINE_BYTES / 1024 / 1024)}MB).`,
+    );
+  }
+  if (!response.ok) {
+    throw new Error(parsed.error || 'No questions could be read from these files.');
   }
   const rawQuestions = Array.isArray(parsed) ? parsed : parsed?.questions;
   if (!Array.isArray(rawQuestions)) return [];

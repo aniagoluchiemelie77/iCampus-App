@@ -1059,7 +1059,6 @@ export const RenderContents = ({
   const filteredData = contents.filter((item: string) =>
     item.toLowerCase().includes(searchQuery.toLowerCase()),
   );
-  console.log('Course Contents: ', filteredData);
 
   const openModal = (index: number | null = null) => {
     setEditingIndex(index);

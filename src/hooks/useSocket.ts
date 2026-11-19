@@ -1,5 +1,7 @@
-import React, { createContext, useContext, ReactNode, useState, useRef, useEffect } from 'react';
+import { createContext, useContext, useRef, useEffect } from 'react';
 import { io, Socket } from 'socket.io-client';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { refreshSessionToken } from '../utils/userTokenAuth';
 export interface SocketContextType {
   socket: Socket | null;
   isConnected: boolean;
@@ -12,6 +14,10 @@ interface UseSocketConnectionProps {
   userId?: string | number | null;
 }
 
+// The server rejects handshakes without a valid access token; after an
+// expired token we refresh once and reconnect, then give up until the next
+// mount so a revoked session doesn't loop.
+const MAX_AUTH_RETRIES = 1;
 
 export const useSocketConnection = ({ baseUrl, userId }: UseSocketConnectionProps) => {
   const socketRef = useRef<Socket | null>(null);
@@ -19,9 +25,29 @@ export const useSocketConnection = ({ baseUrl, userId }: UseSocketConnectionProp
   useEffect(() => {
     if (!baseUrl || !userId) return;
 
+    let authRetries = 0;
     const socket = io(baseUrl, {
       transports: ['websocket'],
-      query: { userId: String(userId) },
+      // Called on every (re)connect, so a refreshed token is picked up.
+      auth: cb => {
+        AsyncStorage.getItem('accessToken')
+          .then(token => cb({ token }))
+          .catch(() => cb({}));
+      },
+    });
+
+    socket.on('connect', () => {
+      authRetries = 0;
+    });
+    socket.on('connect_error', async error => {
+      if (error?.message !== 'unauthorized' || authRetries >= MAX_AUTH_RETRIES) return;
+      authRetries += 1;
+      try {
+        await refreshSessionToken();
+        socket.connect();
+      } catch {
+        // Session is gone; fetchWithAuth handles logging out.
+      }
     });
 
     socketRef.current = socket;

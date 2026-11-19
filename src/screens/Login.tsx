@@ -23,8 +23,7 @@ import { IconBackground } from '../assets/styles/BackgroundIconPattern';
 import DeviceInfo from 'react-native-device-info';
 import { isValidEmail } from '../utils/SignupHelpers';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
-import { authorize } from 'react-native-app-auth';
-import { githubConfig } from '../components/OtherUserSignup';
+import { authorizeGithub } from '../components/OtherUserSignup';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CustomButton } from '../assets/components/AppUIComponents';
 import { normalizeIdentifier, passwordAttempts } from '../utils/loginInput';
@@ -158,7 +157,7 @@ const Login = () => {
         token = response.data?.idToken || '';
         email = response.data?.user?.email || '';
       } else {
-        const result = await authorize(githubConfig);
+        const result = await authorizeGithub();
         token = result.accessToken;
         const emailResponse = await fetch(
           'https://api.github.com/user/emails',

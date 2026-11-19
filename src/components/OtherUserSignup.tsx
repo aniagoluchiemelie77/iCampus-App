@@ -34,7 +34,8 @@ import {
   isValidWebsite,
 } from '../utils/SignupHelpers';
 import { authorize } from 'react-native-app-auth';
-import { GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET } from '../config/environment';
+import { GITHUB_CLIENT_ID } from '../config/environment';
+import { exchangeGithubCode } from '../utils/secureApi';
 import DeviceInfo from 'react-native-device-info';
 import { PRIMARY_COLOR, PRIMARY_COLOR_TINT } from '../assets/styles/colors';
 import { formatSignupTime } from '../utils/ChatTimestampFormatter';
@@ -49,12 +50,30 @@ GoogleSignin.configure({
   webClientId: WEB_CLIENT_ID,
   offlineAccess: true,
 });
+// No client secret here: the app only gets the authorization code (with
+// PKCE) and the backend swaps it for a token, so the secret never ships.
 export const githubConfig = {
-  issuer: 'https://github.com',
   clientId: GITHUB_CLIENT_ID,
-  clientSecret: GITHUB_CLIENT_SECRET,
   redirectUrl: 'iCampus://oauth',
   scopes: ['read:user', 'user:email'],
+  usePKCE: true,
+  skipCodeExchange: true,
+  serviceConfiguration: {
+    authorizationEndpoint: 'https://github.com/login/oauth/authorize',
+    tokenEndpoint: 'https://github.com/login/oauth/access_token',
+    revocationEndpoint: `https://github.com/settings/connections/applications/${GITHUB_CLIENT_ID}`,
+  },
+};
+
+/** Runs the GitHub sign-in sheet and returns an access token. */
+export const authorizeGithub = async (): Promise<{ accessToken: string }> => {
+  const result = await authorize(githubConfig);
+  const accessToken = await exchangeGithubCode({
+    code: result.authorizationCode,
+    codeVerifier: result.codeVerifier,
+    redirectUri: githubConfig.redirectUrl,
+  });
+  return { accessToken };
 };
 
 const OtherUserSignup = () => {
@@ -268,7 +287,7 @@ const OtherUserSignup = () => {
           setStep(3);
         }
       } else if (provider === 'github') {
-        const authState = await authorize(githubConfig);
+        const authState = await authorizeGithub();
         const userResponse = await fetch('https://api.github.com/user', {
           headers: { Authorization: `Bearer ${authState.accessToken}` },
         });
