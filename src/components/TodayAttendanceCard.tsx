@@ -108,7 +108,8 @@ export const TodayAttendanceCard = ({
             !!l &&
             lectureDayKey(l) === today &&
             l.status !== 'cancelled' &&
-            l.status !== 'completed',
+            // Late attendance is allowed after a physical class ends.
+            (l.status !== 'completed' || l.lectureType === 'Physical'),
         )
         .sort(
           (a, b) =>

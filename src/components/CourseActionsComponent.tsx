@@ -5717,7 +5717,11 @@ export const LecturerLectureScheduleView = ({
     const hasPassed =
       isFinished || (!isOngoing && !!(end ?? start) && (end ?? start)!.getTime() < clock);
     const canAddToCalendar = !!start && start.getTime() > clock && !isFinished;
-    const primaryAction = isFinished
+    // Late attendance is allowed after a physical class ends.
+    const canAct =
+      !isFinished ||
+      (item.status === 'completed' && item.lectureType === 'Physical');
+    const primaryAction = !canAct
       ? undefined
       : item.lectureType === 'Physical'
         ? isToday
