@@ -5,6 +5,7 @@ import {fetchWithAuth} from '../utils/userTokenAuth';
 import {getAdaptiveTimeout} from '../utils/DeviceNetworkStrengthDetector.ts';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { db } from '../hooks/useSQLiteDb.ts';
+import type { LiveChatSession } from '../utils/intercom';
 
 interface ApiRequestOptions {
   signal?: AbortSignal;
@@ -1106,6 +1107,17 @@ export const fetchLectureById = async (
   } catch (error: any) {
     if (error.name !== 'AbortError') console.error('Fetch Lecture By Id Utility Error:', error);
     return { success: false, lecture: null, message: 'Could not load this lecture.' };
+  }
+};
+/** Null when live chat isn't set up on the server or can't be reached. */
+export const fetchLiveChatSession = async (): Promise<LiveChatSession | null> => {
+  try {
+    const response = await fetchWithAuth(`${baseUrl}support/tickets/live-chat-session`, {
+      method: 'GET',
+    });
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
   }
 };
 export const getUserAccountState = async (

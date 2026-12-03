@@ -25,7 +25,7 @@ import { ActionModal } from './LogoutModal';
 import { useAppDataContext } from '../context/EventContext';
 import { useTheme } from '../context/ThemeContext';
 import { LazyImage } from './LazyImage';
-import { LazyRotatingImages } from './LazyRotatingImages';
+import { ImageCarousel } from './ImageCarousel';
 import { usePostInteractions } from '../hooks/usePostInteractions';
 import {
   compactRelativeTime,
@@ -137,9 +137,13 @@ const FeedVideo = ({ uri, active }: { uri: string; active: boolean }) => {
 export const MediaSection = ({
   post,
   isVisible,
+  onPress,
+  onLongPress,
 }: {
   post: Posts;
   isVisible?: boolean;
+  onPress?: () => void;
+  onLongPress?: () => void;
 }) => {
   const mediaUrls = useMemo(
     () =>
@@ -157,11 +161,11 @@ export const MediaSection = ({
     <View style={styles.mediaContainer}>
       {isVideo && <FeedVideo uri={mediaUrls[0]} active={!!isVisible} />}
       {!isVideo && mediaUrls.length > 1 && (
-        <LazyRotatingImages
+        <ImageCarousel
           urls={mediaUrls}
-          paused={isVisible === false}
-          showDots
-          imageStyle={styles.postMedia}
+          visible={isCurrentlyVisible}
+          onPress={onPress}
+          onLongPress={onLongPress}
         />
       )}
       {!isVideo && mediaUrls.length === 1 && (
@@ -565,11 +569,7 @@ const PostCardBase = ({ post: incoming, isVisible, variant = 'feed', onCommentPr
       android_ripple={variant === 'feed' ? { color: 'rgba(0,0,0,0.04)' } : undefined}
       accessibilityRole={variant === 'feed' ? 'button' : undefined}
       accessibilityHint={variant === 'feed' ? 'Opens the post and its comments' : undefined}
-      style={[
-        styles.container,
-        variant === 'detail' && styles.containerDetail,
-        { backgroundColor: colors.backgroundSecondary, borderColor: colors.border },
-      ]}
+      style={[styles.container, variant === 'detail' && styles.containerDetail]}
     >
       {/* Who reposted it */}
       {!!reposter && (
@@ -739,7 +739,12 @@ const PostCardBase = ({ post: incoming, isVisible, variant = 'feed', onCommentPr
           colors={colors}
         />
       ) : (
-        <MediaSection post={post} isVisible={isVisible} />
+        <MediaSection
+          post={post}
+          isVisible={isVisible}
+          onPress={variant === 'feed' ? () => openDetails(false) : undefined}
+          onLongPress={variant === 'feed' ? () => setIsMenuVisible(true) : undefined}
+        />
       )}
 
       {/* Actions */}
@@ -906,14 +911,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 14,
     paddingBottom: 6,
-    borderRadius: 18,
     marginBottom: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 1,
   },
   containerDetail: { marginBottom: 8 },
   repostBanner: {

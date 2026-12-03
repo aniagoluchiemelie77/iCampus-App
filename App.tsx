@@ -78,6 +78,8 @@ import BleManager from 'react-native-ble-manager';
 import { PhysicalAttendanceManager } from './src/screens/PhysicalClassGetAttendanceScreen.tsx';
 import { StudentAttendanceScanner } from './src/screens/StudentsAttendanceScanner.tsx';
 import { Assistant } from './src/screens/iAssistantScreen.tsx';
+import { SupportChatScreen } from './src/screens/SupportChatScreen';
+import type { LiveChatSession } from './src/utils/intercom';
 import { SuspendedScreen } from './src/screens/SuspendedScreen.tsx';
 import { EditProfileScreen } from './src/screens/EditProfileScreen.tsx';
 import { PersonaVerificationScreen } from './src/screens/PersonaVerificationScreen.tsx';
@@ -209,12 +211,13 @@ export type RootStackParamList = {
     test?: CreateTestPayload;
   };
   Assistant: {
-    contextType: 'course' | 'lecture' | 'general';
+    contextType: 'course' | 'lecture' | 'general' | 'support';
     contextData?: Course | Lecture | any;
     initialMessage?: string;
     assistantTitle?: string;
     placeholder?: string;
   };
+  SupportChat: { session: LiveChatSession };
   SignupPage: { role: string };
   OrderVerificationSuccess: {
     amount: number;
@@ -541,6 +544,11 @@ function MainApp() {
             <Stack.Screen
               name="Assistant"
               component={Assistant}
+              options={{ headerShown: false }}
+            />
+            <Stack.Screen
+              name="SupportChat"
+              component={SupportChatScreen}
               options={{ headerShown: false }}
             />
 

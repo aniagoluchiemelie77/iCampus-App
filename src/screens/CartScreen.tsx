@@ -37,6 +37,8 @@ export const CartScreen = () => {
   const [clearCartModalVisible, setClearCartModalVisible] = useState(false);
   const [isClearingCart, setIsClearingCart] = useState(false);
   const [focusRefreshKey, setFocusRefreshKey] = useState(0);
+  // The footer floats over the list, so the list ends below its real height.
+  const [footerHeight, setFooterHeight] = useState(0);
 
   const confirmClearCart = async () => {
     try {
@@ -153,7 +155,11 @@ export const CartScreen = () => {
         numColumns={columns}
         key={`cart-${columns}-columns`}
         columnWrapperStyle={columns > 1 ? styles.columnWrapper : undefined}
-        contentContainerStyle={[styles.listContent, listColumnStyle]}
+        contentContainerStyle={[
+          styles.listContent,
+          listColumnStyle,
+          { paddingBottom: (itemCount > 0 ? footerHeight : 0) + 24 },
+        ]}
         showsVerticalScrollIndicator={false}
         initialNumToRender={10}
         maxToRenderPerBatch={10}
@@ -169,6 +175,7 @@ export const CartScreen = () => {
 
       {itemCount > 0 && (
         <View
+          onLayout={e => setFooterHeight(e.nativeEvent.layout.height)}
           style={[
             styles.footer,
             { backgroundColor: colors.backgroundSecondary },
@@ -228,7 +235,6 @@ const styles = StyleSheet.create({
   listContent: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingBottom: 50,
     paddingHorizontal: 15,
   },
   footer: {

@@ -174,7 +174,11 @@ export const CheckoutScreen = () => {
           ]}
         >
           <View style={[styles.cardCenter, { width: cappedCardWidth }]}>
-            <CartItem cartEntry={item} product={item.product!} />
+            <CartItem
+              cartEntry={item}
+              product={item.product!}
+              width={cappedCardWidth}
+            />
           </View>
           {isPhysical && (
             <View style={styles.itemDeliveryContainer}>
@@ -318,6 +322,7 @@ export const CheckoutScreen = () => {
       );
     },
     [
+      cappedCardWidth,
       itemDeliveryMethods,
       colors,
       currentUser?.tier,
@@ -510,7 +515,7 @@ export const CheckoutScreen = () => {
         keyExtractor={(item, index) => item.productId + index}
         renderItem={renderItem}
         ListFooterComponent={renderFooter}
-        contentContainerStyle={{ paddingBottom: 40, marginHorizontal: 15 }}
+        contentContainerStyle={{ paddingBottom: 80, marginHorizontal: 15 }}
       />
       <FlutterwavePaySheet
         visible={isCheckoutPaymentVisible}
@@ -527,6 +532,7 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   itemWrapper: {
     paddingHorizontal: 15,
+    paddingBottom: 14,
     marginTop: 10,
     alignItems: 'center',
   },

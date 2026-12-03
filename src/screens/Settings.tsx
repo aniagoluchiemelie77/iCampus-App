@@ -10,7 +10,8 @@ import {
 import { SettingItem } from '../components/SettingsItem';
 import { PRIMARY_COLOR_TINT } from '../assets/styles/colors.ts';
 import { PageHeader } from '../components/PageHeader.tsx';
-import DeviceInfo from 'react-native-device-info';
+import { getAppVersion } from '../utils/appVersion';
+import { SUPPORT_ASSISTANT_PARAMS, useSupportChat } from '../hooks/useSupportChat';
 import { useNavigation } from '@react-navigation/native';
 import Rate, { AndroidMarket } from 'react-native-rate';
 import { ICAMPUS_APPLE_ID } from '../config/environment';
@@ -51,7 +52,10 @@ export const Settings = () => {
   const navigation = useNavigation<any>();
   const [isLogoutModalVisible, setLogoutModalVisible] = useState(false);
   const [isDeleteModalVisible, setDeleteModalVisible] = useState(false);
-  const readableVersion = DeviceInfo.getReadableVersion();
+  const readableVersion = getAppVersion();
+  const openSupportChat = useSupportChat();
+  const openSupportAssistant = () =>
+    navigation.navigate('Assistant', SUPPORT_ASSISTANT_PARAMS);
   const options = {
     AppleAppID: ICAMPUS_APPLE_ID,
     GooglePackageName: 'com.icampus',
@@ -139,18 +143,18 @@ export const Settings = () => {
         <SectionHeader title="Support" />
         <View style={styles.group}>
           <SettingItem
+            icon="forum"
+            title="Live Chat"
+            subtitle="Talk to our support team"
+            onPress={async () => {
+              if (!(await openSupportChat())) openSupportAssistant();
+            }}
+          />
+          <SettingItem
             icon="help-center"
             title="Help Center"
-            onPress={() => {
-              navigation.navigate('Assistant', {
-                contextType: 'support',
-                contextData: { title: 'Customer Support' },
-                assistantTitle: 'Support AI',
-                placeholder: 'Describe your issue...',
-                initialMessage:
-                  'Hi there! I am your Support Assistant. How can I help you with your account today?',
-              });
-            }}
+            subtitle="Instant answers from Support AI"
+            onPress={openSupportAssistant}
           />
           <SettingItem
             icon="support-agent"

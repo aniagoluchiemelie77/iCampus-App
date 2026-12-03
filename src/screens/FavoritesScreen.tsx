@@ -129,6 +129,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'flex-start',
     paddingHorizontal: 15,
+    paddingBottom: 40,
   },
   columnWrapper: {
     gap: COLUMN_GAP,

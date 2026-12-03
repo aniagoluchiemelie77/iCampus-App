@@ -42,6 +42,8 @@ interface AssessmentPrompt {
   message?: string;
   /** When the assessment closes (e.g. its due date). */
   expiresAt?: Date | string | number | null;
+  /** 'start' | 'live' | 'deadline': dismissing one must not hide the next. */
+  reminderType?: string;
 }
 
 interface PersistentActionContextValue {
@@ -211,8 +213,16 @@ export const PersistentActionProvider = ({ children }: { children: ReactNode }) 
     if (!prompt.assessmentId || !prompt.course) return;
     const t = Date.now();
     const due = toMs(prompt.expiresAt);
+    const id = `assessment-${prompt.course.courseId || prompt.course.id}-${prompt.assessmentId}-${prompt.reminderType || 'start'}`;
+    // The newest reminder replaces an earlier one that is still showing.
+    setState(prev => ({
+      ...prev,
+      actions: prev.actions.filter(
+        a => a.assessmentId !== prompt.assessmentId || a.id === id,
+      ),
+    }));
     addAction({
-      id: `assessment-${prompt.course.courseId || prompt.course.id}-${prompt.assessmentId}`,
+      id,
       kind: 'start-assessment',
       title: prompt.title || 'Assessment ready',
       message: prompt.message || 'Your assessment is ready to start.',

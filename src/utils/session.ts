@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { closeIntercomOnWeb } from './intercom';
 
 // Everything that makes up a signed-in session. Logging out removes only
 // these, so app-level flags like `hasLaunched` survive (wiping all storage
@@ -26,4 +27,7 @@ export const saveSession = async ({
   });
 };
 
-export const clearSession = () => AsyncStorage.removeMany(SESSION_KEYS);
+export const clearSession = () => {
+  closeIntercomOnWeb();
+  return AsyncStorage.removeMany(SESSION_KEYS);
+};

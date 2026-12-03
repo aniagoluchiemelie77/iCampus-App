@@ -60,6 +60,7 @@ import {
   idleVerification,
 } from '../components/OrderVerificationOverlay';
 import ExpandableFAB from '../components/ExpandableFAB.tsx';
+import { navigationRef } from '../context/navigationContext';
 import { usePersistentActions } from '../context/PersistentActionContext';
 
 type NavigationProp = StackNavigationProp<RootStackParamList>;
@@ -395,7 +396,15 @@ const HomeScreen = () => {
           );
           return;
         }
-        if (data.actionType === 'ASSESSMENT_REMINDER') {
+        // Someone already on the assessments page may be mid-test: they get
+        // the toast below instead of a pop-up over their questions.
+        const currentRoute = navigationRef.isReady()
+          ? navigationRef.getCurrentRoute()
+          : undefined;
+        const onAssessmentsPage =
+          currentRoute?.name === 'CourseSubPage' &&
+          (currentRoute.params as any)?.title === 'Assessments';
+        if (data.actionType === 'ASSESSMENT_REMINDER' && !onAssessmentsPage) {
           if (data.assessmentId && data.courseId) {
             showAssessmentPrompt({
               assessmentId: data.assessmentId,
@@ -403,6 +412,7 @@ const HomeScreen = () => {
               title: remoteMessage.notification?.title || data.testTitle || 'Assessment ready',
               message: remoteMessage.notification?.body || 'Your assessment is ready to start.',
               expiresAt: data.dueDate,
+              reminderType: data.reminderType,
             });
           }
           return;
@@ -435,6 +445,7 @@ const HomeScreen = () => {
           title: remoteMessage.notification?.title || payload.testTitle || 'Assessment ready',
           message: remoteMessage.notification?.body || 'Your assessment is ready to start.',
           expiresAt: payload.dueDate,
+          reminderType: payload.reminderType,
         });
         return;
       }
@@ -496,6 +507,9 @@ const HomeScreen = () => {
         <PagerView
           style={styles.centerContent}
           initialPage={0}
+          // Tabs change from the tab bar only, so sideways swipes belong to
+          // the pictures in posts.
+          scrollEnabled={false}
           ref={pagerRef}
           onPageSelected={handlePageSelected}
         >

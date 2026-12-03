@@ -30,6 +30,7 @@ import { AssistantMessage } from '../types/firebase';
 import { useTheme } from '../context/ThemeContext';
 import { useMediaPicker } from '../hooks/useMediaPicker.ts';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useSupportChat } from '../hooks/useSupportChat';
 import { TypingBubble } from '../components/ChatMarkdown';
 
 // The list stores newest first (it is inverted); the backend and Gemini need
@@ -71,6 +72,10 @@ export const Assistant = ({ route }: Props) => {
   const [isUploading, setIsUploading] = useState(false);
   // The last request that failed, so the user can retry it in place.
   const [failed, setFailed] = useState<{ error: string; request: PendingRequest } | null>(null);
+
+  const openSupportChat = useSupportChat();
+  // The assistant handed the issue over to the support team.
+  const [escalated, setEscalated] = useState(false);
 
   const greeting: AssistantMessage = {
     role: 'model',
@@ -121,6 +126,7 @@ export const Assistant = ({ route }: Props) => {
         });
         if (result.success && result.reply) {
           addMessage({ role: 'model', content: result.reply.trim() });
+          if (result.ticketId) setEscalated(true);
         } else {
           setFailed({ error: result.error || 'The assistant could not answer.', request });
         }
@@ -216,6 +222,7 @@ export const Assistant = ({ route }: Props) => {
         style: 'destructive',
         onPress: () => {
           setFailed(null);
+          setEscalated(false);
           setMessages([greeting]);
           AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
         },
@@ -238,6 +245,16 @@ export const Assistant = ({ route }: Props) => {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [STORAGE_KEY]);
+
+  const talkToPerson = async () => {
+    if (!(await openSupportChat())) {
+      Toast.show({
+        type: 'info',
+        text1: 'Live chat is unavailable right now',
+        text2: 'Describe the issue here and we will open a ticket for you.',
+      });
+    }
+  };
 
   const onlyGreeting = messages.length <= 1 && !isProcessing;
 
@@ -264,6 +281,16 @@ export const Assistant = ({ route }: Props) => {
             <Text style={[styles.retryText, { color: colors.btnTextColor }]}>Retry</Text>
           </TouchableOpacity>
         </View>
+      )}
+      {(escalated || contextType === 'support') && !isProcessing && (
+        <TouchableOpacity
+          onPress={talkToPerson}
+          style={[styles.personBtn, { backgroundColor: colors.btnColor }]}
+          accessibilityRole="button"
+        >
+          <MaterialIcons name="support-agent" size={18} color={colors.btnTextColor} />
+          <Text style={[styles.retryText, { color: colors.btnTextColor }]}>Chat with a person</Text>
+        </TouchableOpacity>
       )}
       {onlyGreeting && (
         <View style={styles.suggestions}>
@@ -354,6 +381,17 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   retryText: { fontSize: 12.5, fontWeight: '800' },
+  personBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    marginHorizontal: 12,
+    marginVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 16,
+  },
   suggestions: {
     flexDirection: 'row',
     flexWrap: 'wrap',

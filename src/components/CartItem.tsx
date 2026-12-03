@@ -28,6 +28,8 @@ interface CartItemProps {
   onRemove?: (product: Product) => void;
   /** Must match the list's numColumns. */
   columns?: number;
+  /** Overrides the width worked out from `columns`. */
+  width?: number;
 }
 
 export const CartItem: React.FC<CartItemProps> = ({
@@ -35,6 +37,7 @@ export const CartItem: React.FC<CartItemProps> = ({
   product,
   onRemove,
   columns = 1,
+  width,
 }) => {
   const navigation = useNavigation<any>();
   const { colors } = useTheme();
@@ -60,7 +63,7 @@ export const CartItem: React.FC<CartItemProps> = ({
         }
         style={[
           styles.card,
-          { width: cardWidth },
+          { width: width ?? cardWidth },
           isNarrow ? styles.cardStacked : styles.cardRow,
           {
             backgroundColor: colors.backgroundSecondary,

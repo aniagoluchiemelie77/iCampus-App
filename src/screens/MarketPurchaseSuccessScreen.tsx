@@ -13,12 +13,14 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CurrencyDisplay } from '../components/CurrencyFormatter';
 import { useTheme } from '../context/ThemeContext';
 import { CustomButton } from '../assets/components/AppUIComponents';
+import { SUPPORT_ASSISTANT_PARAMS, useSupportChat } from '../hooks/useSupportChat';
 
 export const MarketplacePurchaseSuccessScreen = ({
   route,
   navigation,
 }: any) => {
   const { colors } = useTheme();
+  const openSupportChat = useSupportChat();
   const { orders, totalSpent } = route.params;
   return (
     <SafeAreaView
@@ -65,7 +67,13 @@ export const MarketplacePurchaseSuccessScreen = ({
 
         <Text style={[styles.supportText, { color: colors.text }]}>
           Having issues?{' '}
-          <TouchableOpacity>
+          <TouchableOpacity
+            onPress={async () => {
+              if (!(await openSupportChat())) {
+                navigation.navigate('Assistant', SUPPORT_ASSISTANT_PARAMS);
+              }
+            }}
+          >
             <Text style={[styles.supportTextInText, { color: colors.primary }]}>
               Contact Support
             </Text>

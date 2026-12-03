@@ -67,6 +67,17 @@ interface ManualCourseModalProps {
 }
 const WIDE_MODAL_BREAKPOINT = 768;
 
+/**
+ * MaterialIcons has a single weight, so the glyph is drawn twice, slightly
+ * offset, to thicken its strokes.
+ */
+const BoldIcon = ({ name, size, color }: { name: string; size: number; color: string }) => (
+  <View>
+    <MaterialIcons name={name} size={size} color={color} />
+    <MaterialIcons name={name} size={size} color={color} style={styles.boldIconLayer} />
+  </View>
+);
+
 const GridItem = ({ label, iconName, count, onPress }: GridItemProps) => {
   const { colors: themeColors } = useTheme();
   const { width } = useWindowDimensions();
@@ -80,7 +91,7 @@ const GridItem = ({ label, iconName, count, onPress }: GridItemProps) => {
       onPress={onPress}
       activeOpacity={0.7}
     >
-      <MaterialIcons name={iconName} size={28} color={themeColors.primary} />
+      <BoldIcon name={iconName} size={32} color={themeColors.primary} />
       <Text style={[styles.gridLabel, { color: themeColors.text }]}>
         {label}
       </Text>
@@ -678,7 +689,8 @@ export const ManualCourseModal = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Tablets / desktop: a centered dialog. A non-transparent full-screen
   // modal covered the whole browser window (WebModal leaves those alone).
-  const isWide = useWindowDimensions().width >= WIDE_MODAL_BREAKPOINT;
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const isWide = windowWidth >= WIDE_MODAL_BREAKPOINT;
 
   const handleSave = async () => {
     if (!courseTitle.trim() || !courseCode.trim() || !credits.trim()) {
@@ -720,8 +732,9 @@ export const ManualCourseModal = ({
       <View style={isWide ? styles.manualOverlay : styles.flexFill}>
         <SafeAreaView
           style={[
-            styles.modalContainer,
-            isWide && styles.manualDialog,
+            isWide
+              ? [styles.manualDialog, { height: Math.min(windowHeight * 0.9, 820) }]
+              : styles.modalContainer,
             { backgroundColor: colors.background },
           ]}
         >
@@ -924,12 +937,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 24,
   },
+  // No `flex` here: on web `flex: 0` means a zero starting height that beats
+  // `height`, which left only the title showing.
   manualDialog: {
-    flex: 0,
     width: '100%',
     maxWidth: 600,
-    height: '90%',
-    maxHeight: 820,
+    padding: 15,
     borderRadius: 24,
     overflow: 'hidden',
   },
@@ -1144,6 +1157,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 8,
   },
+  boldIconLayer: { position: 'absolute', left: 0.9, top: 0.9 },
   gridLabel: {
     fontSize: 11,
     marginTop: 6,
