@@ -3,7 +3,7 @@ const { getDefaultConfig, mergeConfig } = require('@react-native/metro-config');
 // Set by scripts/build-web.js. Metro's default runs React Native's native
 // InitializeCore before the app; in a browser that throws
 // "__fbBatchedBridgeConfig is not set" and leaves a blank white page.
-const isWebBuild = process.env.ICAMPUS_WEB_BUILD === '1';
+const isWebBuild = process.env.ICAMPUS_WEB_BUILD === '1.0';
 
 // Native-only packages with no web code. On web they resolve to a no-op
 // stub (see src/web/nativeModuleStub.js), so the app loads and those
