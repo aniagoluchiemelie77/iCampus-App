@@ -1,5 +1,6 @@
 import { User, CreateTestPayload, DropOffStation, Notification, Lecture, Course, CourseException, AdItem, PostComment, GifResult, ReviewSummary} from '../types/firebase';
 import { baseUrl } from '../components/HomeScreenComponents';
+import { Platform } from 'react-native';
 import Toast from 'react-native-toast-message';
 import {fetchWithAuth} from '../utils/userTokenAuth';
 import {getAdaptiveTimeout} from '../utils/DeviceNetworkStrengthDetector.ts';
@@ -2074,6 +2075,25 @@ export const fetchPostCommentsAPI = async ({
     return { success: false, comments: [], nextCursor: null, message: 'Connection to server failed' };
   }
 };
+let giphyKey: string | null = null;
+
+/** This platform's GIPHY key, or null if the backend has none set. */
+const getGiphyKey = async (signal?: AbortSignal): Promise<string | null> => {
+  if (giphyKey) return giphyKey;
+  const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
+  const response = await fetchWithAuth(
+    `${cleanBaseUrl}/posts/media/giphy-key?platform=${Platform.OS}`,
+    { method: 'GET', signal },
+  );
+  if (!response.ok) throw new Error(`GIPHY key request failed (${response.status})`);
+  giphyKey = (await response.json()).key || null;
+  return giphyKey;
+};
+
+/**
+ * Searches GIPHY straight from the device. GIPHY's rules forbid sending these
+ * requests through our backend, and caching the results.
+ */
 export const searchGifsAPI = async ({
   query = '',
   type = 'gifs',
@@ -2091,22 +2111,55 @@ export const searchGifsAPI = async ({
   nextOffset: number | null;
 }> => {
   try {
-    const params = new URLSearchParams({ type, offset: String(offset), limit: '24' });
-    if (query.trim()) params.append('q', query.trim());
-    const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-    const response = await fetchWithAuth(`${cleanBaseUrl}/posts/media/gifs?${params}`, {
-      method: 'GET',
-      headers: { 'Content-Type': 'application/json' },
-      signal,
+    const key = await getGiphyKey(signal);
+    if (!key) return { success: true, enabled: false, results: [], nextOffset: null };
+
+    const q = query.trim().slice(0, 50);
+    const params = new URLSearchParams({
+      api_key: key,
+      limit: '24',
+      offset: String(offset),
+      rating: 'pg-13',
     });
-    const data = await response.json().catch(() => ({}));
+    if (q) params.append('q', q);
+    // Plain fetch: fetchWithAuth would send the user's token to GIPHY.
+    const response = await fetch(
+      `https://api.giphy.com/v1/${type}/${q ? 'search' : 'trending'}?${params}`,
+      { signal },
+    );
+    if (!response.ok) {
+      // The key may have been replaced: ask the backend again next time.
+      if (response.status === 401 || response.status === 403) giphyKey = null;
+      throw new Error(`GIPHY responded ${response.status}`);
+    }
+    const body = await response.json();
+    const items: any[] = body.data || [];
+    const results = items.flatMap((item): GifResult[] => {
+      const full = item.images?.fixed_width || item.images?.original;
+      if (!full?.url) return [];
+      const small =
+        item.images.fixed_width_small || item.images.fixed_width_downsampled || full;
+      return [
+        {
+          id: item.id,
+          url: full.url,
+          previewUrl: small.url || full.url,
+          width: Number(full.width) || null,
+          height: Number(full.height) || null,
+          title: item.title || '',
+        },
+      ];
+    });
+    const next = offset + items.length;
+    const total = body.pagination?.total_count ?? 0;
     return {
-      success: response.ok && data.success !== false,
-      enabled: data.enabled !== false,
-      results: data.results || [],
-      nextOffset: data.nextOffset ?? null,
+      success: true,
+      enabled: true,
+      results,
+      nextOffset: items.length > 0 && next < total ? next : null,
     };
   } catch (error: any) {
+    if (error?.name !== 'AbortError') console.warn('GIF search failed:', error?.message);
     return { success: false, enabled: true, results: [], nextOffset: null };
   }
 };

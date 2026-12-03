@@ -162,7 +162,9 @@ Google Sign-In – FE/BE WEB_CLIENT_ID (free).
 GitHub OAuth – FE GITHUB_CLIENT_ID / GITHUB_CLIENT_SECRET (free).
   WARNING: the client secret is bundled into the app. Move the code-for-
   token exchange to the backend.
-GIPHY – BE GIPHY_API_KEY, free with "Powered by GIPHY" attribution.
+GIPHY – BE GIPHY_API_KEY_ANDROID, GIPHY_API_KEY_IOS, GIPHY_API_KEY_WEB (the
+  app calls GIPHY directly). Free beta keys: 100 calls/hour each. Needs
+  "Powered by GIPHY" attribution.
 geoip-lite – offline IP→location database, no account needed.
 
 

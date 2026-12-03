@@ -305,7 +305,7 @@ export const CommentComposer = forwardRef<TextInput, CommentComposerProps>(
 );
 
 // ---------------------------------------------------------------------------
-// GIF / sticker picker (GIPHY via the backend)
+// GIF / sticker picker (GIPHY, called directly from the device)
 // ---------------------------------------------------------------------------
 export const GifPicker = ({
   visible,
@@ -316,7 +316,7 @@ export const GifPicker = ({
   onClose: () => void;
   onSelect: (type: 'gif' | 'sticker', media: CommentMedia) => void;
 }) => {
-  const { colors } = useTheme();
+  const { colors, isDarkMode } = useTheme();
   const { width } = useWindowDimensions();
   const [tab, setTab] = useState<'gifs' | 'stickers'>('gifs');
   const [query, setQuery] = useState('');
@@ -324,6 +324,7 @@ export const GifPicker = ({
   const [nextOffset, setNextOffset] = useState<number | null>(0);
   const [loading, setLoading] = useState(false);
   const [enabled, setEnabled] = useState(true);
+  const [failed, setFailed] = useState(false);
   const requestId = useRef(0);
   const columns = 3;
   const tile = (Math.min(width, 520) - 32 - (columns - 1) * 6) / columns;
@@ -335,6 +336,7 @@ export const GifPicker = ({
       const res = await searchGifsAPI({ query, type: tab, offset: reset ? 0 : nextOffset ?? 0 });
       if (id !== requestId.current) return;
       setEnabled(res.enabled);
+      setFailed(!res.success);
       setResults(prev => (reset ? res.results : [...prev, ...res.results]));
       setNextOffset(res.nextOffset);
       setLoading(false);
@@ -416,14 +418,26 @@ export const GifPicker = ({
               onEndReachedThreshold={0.6}
               ListEmptyComponent={
                 loading ? null : (
-                  <Text style={[styles.pickerEmptyText, { color: colors.text }]}>No results. Try another search.</Text>
+                  <Text style={[styles.pickerEmptyText, { color: colors.text }]}>
+                    {failed ? "Couldn't load GIFs. Please try again later." : 'No results. Try another search.'}
+                  </Text>
                 )
               }
               ListFooterComponent={loading ? <ActivityIndicator style={{ marginTop: 12 }} color={colors.primary} /> : null}
               keyboardShouldPersistTaps="handled"
             />
           )}
-          <Text style={[styles.attribution, { color: colors.text }]}>Powered by GIPHY</Text>
+          {/* GIPHY requires its official mark to be clearly visible here. */}
+          <Image
+            source={
+              isDarkMode
+                ? require('../assets/images/powered-by-giphy-dark.png')
+                : require('../assets/images/powered-by-giphy-light.png')
+            }
+            style={styles.attribution}
+            resizeMode="contain"
+            accessibilityLabel="Powered by GIPHY"
+          />
         </Pressable>
       </Pressable>
     </Modal>
@@ -475,5 +489,5 @@ const styles = StyleSheet.create({
   pickerTile: { borderRadius: 10 },
   pickerEmpty: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40, gap: 10 },
   pickerEmptyText: { fontSize: 13.5, textAlign: 'center', marginTop: 20, opacity: 0.8, paddingHorizontal: 20 },
-  attribution: { fontSize: 10.5, textAlign: 'center', opacity: 0.55, paddingVertical: 8 },
+  attribution: { width: 180, height: 20, alignSelf: 'center', marginVertical: 10 },
 });
