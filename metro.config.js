@@ -18,7 +18,6 @@ const WEB_STUBBED_PACKAGES = [
   'react-native-ble-manager',
   'react-native-ble-peripheral',
   'react-native-date-picker',
-  'react-native-device-info',
   'react-native-fs',
   'react-native-geolocation-service',
   'react-native-html-to-pdf',
@@ -35,6 +34,8 @@ const WEB_STUBBED_PACKAGES = [
 const WEB_REPLACEMENTS = {
   '@react-native-community/blur': './src/components/BlurView.web.tsx',
   'react-native-calendar-events': './src/services/calendarEvents.web.ts',
+  // Device ID and name for Linked Devices.
+  'react-native-device-info': './src/web/deviceInfo.web.ts',
   'react-native-linear-gradient': './src/web/LinearGradient.web.tsx',
   'react-native-pager-view': './src/web/PagerView.web.tsx',
   // Live class video. Media runs on Agora's Web SDK (useAgoraClass.web.ts);

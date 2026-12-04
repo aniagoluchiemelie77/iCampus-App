@@ -242,6 +242,7 @@ export interface GifResult {
   title?: string;
 }
 export interface UserSession {
+  sessionId: string;
   deviceId: string;
   deviceName: string;
   deviceType: string;

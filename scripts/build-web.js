@@ -24,7 +24,7 @@ const commit = (
 )
   .trim()
   .slice(0, 7);
-const webVersion = `${version}.${buildNumber}${commit ? ` (${commit})` : ''}`;
+const webVersion = `${version}.${buildNumber}`;
 const html = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
 fs.writeFileSync(
   path.join(dist, 'index.html'),

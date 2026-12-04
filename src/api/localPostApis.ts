@@ -198,7 +198,7 @@ export const fetchInquiryFromBackend = async (
   }
 };
 export const revokeDeviceSession = async (
-  deviceIdToRevoke: string,
+  session: { sessionId?: string; deviceId?: string },
   signal?: AbortSignal
 ): Promise<{ success: boolean; message?: string }> => {
   const TIMEOUT_MS = await getAdaptiveTimeout();
@@ -216,7 +216,10 @@ export const revokeDeviceSession = async (
       headers: {
         'Idempotency-Key': idempotencyKey,
       },
-      body: JSON.stringify({ deviceIdToRevoke }),
+      body: JSON.stringify({
+        sessionId: session.sessionId,
+        deviceIdToRevoke: session.deviceId,
+      }),
       signal: controller.signal,
     });
 

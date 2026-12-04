@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   FlatList,
+  Image,
+  ImageSourcePropType,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -43,7 +45,7 @@ interface AddPaymentModalProps {
   mode?: 'withdraw';
 }
 
-type BankItem = { label: string; value: string };
+type BankItem = { label: string; value: string; logo?: ImageSourcePropType };
 
 const COUNTRY_CODE_MAP: Record<string, string> = {
   Nigeria: 'NG',
@@ -68,6 +70,27 @@ const bankInitials = (name: string) =>
     .slice(0, 2)
     .map(w => w[0].toUpperCase())
     .join('') || '#';
+
+/** The bank's logo, or its initials when we don't have one. */
+const BankAvatar = ({ bank, small }: { bank: BankItem; small?: boolean }) => {
+  const { colors } = useTheme();
+  const box = small ? styles.bankAvatarSm : styles.bankAvatar;
+  if (bank.logo) {
+    return <Image source={bank.logo} style={[box, styles.bankLogo]} resizeMode="contain" />;
+  }
+  return (
+    <View style={[box, { backgroundColor: colors.primary + '1A' }]}>
+      <Text
+        style={[
+          small ? styles.bankAvatarSmText : styles.bankAvatarText,
+          { color: colors.primary },
+        ]}
+      >
+        {bankInitials(bank.label)}
+      </Text>
+    </View>
+  );
+};
 
 /** Searchable bank list shown as a sheet over the form. */
 const BankPickerSheet = ({
@@ -160,11 +183,7 @@ const BankPickerSheet = ({
                 },
               ]}
             >
-              <View style={[styles.bankAvatar, { backgroundColor: colors.primary + '1A' }]}>
-                <Text style={[styles.bankAvatarText, { color: colors.primary }]}>
-                  {bankInitials(item.label)}
-                </Text>
-              </View>
+              <BankAvatar bank={item} />
               <Text
                 style={[
                   styles.bankName,
@@ -300,10 +319,11 @@ export const AddPaymentModal = ({ visible, onClose, user, onSaved }: AddPaymentM
     return () => controller.abort();
   }, [isNigeria, bankCode, accountNumber]);
 
-  const bankName = useMemo(
-    () => bankItems.find(b => b.value === bankCode)?.label,
+  const selectedBank = useMemo(
+    () => bankItems.find(b => b.value === bankCode),
     [bankItems, bankCode],
   );
+  const bankName = selectedBank?.label;
   const isMismatch = !!accountName && nameMatches === false;
   const canSave =
     !!bankCode &&
@@ -385,12 +405,8 @@ export const AddPaymentModal = ({ visible, onClose, user, onSaved }: AddPaymentM
                   },
                 ]}
               >
-                {bankName ? (
-                  <View style={[styles.bankAvatarSm, { backgroundColor: colors.primary + '1A' }]}>
-                    <Text style={[styles.bankAvatarSmText, { color: colors.primary }]}>
-                      {bankInitials(bankName)}
-                    </Text>
-                  </View>
+                {selectedBank ? (
+                  <BankAvatar bank={selectedBank} small />
                 ) : (
                   <MaterialIcons name="account-balance" size={20} color={colors.text} />
                 )}
@@ -651,6 +667,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // White behind the logo: most are drawn for a white background.
+  bankLogo: { backgroundColor: '#FFFFFF' },
   bankAvatarText: { fontSize: 13, fontWeight: '800' },
   bankName: { flex: 1, fontSize: 14.5 },
   sheetState: { alignItems: 'center', justifyContent: 'center', padding: 32, gap: 10 },

@@ -1,3 +1,5 @@
+import type { ImageSourcePropType } from 'react-native';
+import { getBankLogo } from '../utils/bankLogos';
 import { User, CreateTestPayload, DropOffStation, Notification, Lecture, Course, CourseException, AdItem, PostComment, GifResult, ReviewSummary} from '../types/firebase';
 import { baseUrl } from '../components/HomeScreenComponents';
 import { Platform } from 'react-native';
@@ -927,7 +929,7 @@ export const fetchSupportedBanks = async ({
   countryCode,
   signal,
 }: FetchSupportedBanksParams): Promise<{
-  banks: { label: string; value: string }[];
+  banks: { label: string; value: string; logo?: ImageSourcePropType }[];
   /** Set when the list couldn't be loaded, so the UI can offer a retry. */
   error?: string;
 }> => {
@@ -943,7 +945,11 @@ export const fetchSupportedBanks = async ({
     if (json.status === 'success' && Array.isArray(json.data)) {
       const banks = json.data
         .filter((bank: any) => bank?.name && bank?.code)
-        .map((bank: any) => ({ label: String(bank.name).trim(), value: String(bank.code) }))
+        .map((bank: any) => ({
+          label: String(bank.name).trim(),
+          value: String(bank.code),
+          logo: countryCode === 'NG' ? getBankLogo(String(bank.name)) : undefined,
+        }))
         .sort((a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label));
       return { banks };
     }
