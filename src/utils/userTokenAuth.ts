@@ -111,8 +111,10 @@ export const isSessionRejected = (error: unknown) =>
 
 export const fetchWithAuth = async (url: string, options: RequestInit = {}): Promise<Response> => {
   const accessToken = await AsyncStorage.getItem('accessToken');
+  const isFormData =
+    typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers = {
-    'Content-Type': 'application/json',
+    ...(!isFormData ? { 'Content-Type': 'application/json' } : {}),
     ...(options.headers || {}),
     ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
   };

@@ -1977,9 +1977,6 @@ export const extractCourseContentFromImage = async (
       `${cleanBaseUrl}/users/lecturers/class/courses/extractCourseContent/${courseId}`,
       {
         method: 'POST',
-        headers: {
-          'Content-Type': undefined as any,
-        },
         body: formData,
       },
     );
@@ -2005,16 +2002,22 @@ export const extractCourseContentFromImage = async (
     };
   }
 };
-export const createAssignment = async (courseId: string, formData: FormData): Promise<ApiResponse> => {
+export const createAssignment = async (
+  courseId: string,
+  assignment: {
+    title: string;
+    description: string;
+    dueDate: string;
+    submissionMethod: string;
+    submissionInfo: string;
+    fileUrl?: string;
+  },
+): Promise<ApiResponse> => {
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-    const accessToken = await AsyncStorage.getItem('accessToken');
     const response = await fetchWithAuth(`${cleanBaseUrl}/users/lecturers/class/courses/${courseId}/assignments`, {
       method: 'POST',
-      headers: {
-        'Content-Type': undefined as any,
-      },
-      body: formData,
+      body: JSON.stringify(assignment),
     });
 
     const result = await response.json();

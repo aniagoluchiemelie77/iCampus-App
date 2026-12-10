@@ -465,7 +465,6 @@ const CreateAssignmentModal = ({
           cloudStorageUrl = uploadResult.data.permanentUrl;
           setIsUploadingMedia(false);
         } else {
-          setIsSaving(false);
           return Toast.show({
             type: 'error',
             text1: 'Media Upload Failed',
@@ -475,19 +474,14 @@ const CreateAssignmentModal = ({
           });
         }
       }
-      const formData = new FormData();
-      formData.append('title', title.trim());
-      formData.append('description', description.trim());
-      formData.append(
-        'dueDate',
-        safeToISOString(date) ?? new Date().toISOString(),
-      );
-      formData.append('submissionMethod', 'Physical');
-      formData.append('submissionInfo', submissionInfo.trim());
-      if (cloudStorageUrl) {
-        formData.append('fileUrl', cloudStorageUrl);
-      }
-      const result = await createAssignment(courseId, formData);
+      const result = await createAssignment(courseId, {
+        title: title.trim(),
+        description: description.trim(),
+        dueDate: safeToISOString(date) ?? new Date().toISOString(),
+        submissionMethod: 'Physical',
+        submissionInfo: submissionInfo.trim(),
+        ...(cloudStorageUrl ? { fileUrl: cloudStorageUrl } : {}),
+      });
       if (result.success) {
         Toast.show({ type: 'success', text1: 'Assignment Posted' });
         setTitle('');
@@ -513,6 +507,7 @@ const CreateAssignmentModal = ({
       });
     } finally {
       setIsSaving(false);
+      setIsUploadingMedia(false);
     }
   };
 
@@ -1202,7 +1197,7 @@ export const RenderContents = ({
           userRole === 'lecturer' && (
             <CustomButton
               title="Add New Topic"
-              onPress={openModal}
+              onPress={() => openModal()}
               iconName="add"
               iconColor="#fff"
               style={CourseActionStyles.addContentBtn}

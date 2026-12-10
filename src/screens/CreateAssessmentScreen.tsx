@@ -367,21 +367,22 @@ export const CreateAssessmentScreen = ({ route, navigation }: Props) => {
   };
 
   // ---- schedule ------------------------------------------------------------
-  const onPickerChange = (event: any, selected?: Date) => {
-    const current = picker;
-    setPicker(null);
-    if (!current || event?.type === 'dismissed' || !selected) return;
+  const applyPickerSelection = (
+    target: 'start' | 'end',
+    mode: 'date' | 'time',
+    selected: Date,
+  ) => {
     markDirty();
     const apply = (prev: Date | null, fallbackHour: number) => {
       const base = prev ?? withTime(new Date(), fallbackHour, 0);
-      if (current.mode === 'date') {
+      if (mode === 'date') {
         const d = new Date(selected);
         d.setHours(base.getHours(), base.getMinutes(), 0, 0);
         return d;
       }
       return withTime(base, selected.getHours(), selected.getMinutes());
     };
-    if (current.target === 'start') {
+    if (target === 'start') {
       const nextStart = apply(start, 9);
       setStart(nextStart);
       // Keep the window sensible: default the end to start + duration.
@@ -393,10 +394,91 @@ export const CreateAssessmentScreen = ({ route, navigation }: Props) => {
       setEnd(apply(end ?? start, 10));
     }
   };
+  const onPickerChange = (event: any, selected?: Date) => {
+    const current = picker;
+    setPicker(null);
+    if (!current || event?.type === 'dismissed' || !selected) return;
+    applyPickerSelection(current.target, current.mode, selected);
+  };
   const pickerValue = () => {
     if (!picker) return new Date();
     const value = picker.target === 'start' ? start : end ?? start;
     return value ?? new Date();
+  };
+  const renderSchedulePicker = (
+    target: 'start' | 'end',
+    mode: 'date' | 'time',
+    label: string,
+    icon: string,
+  ) => {
+    const value = target === 'start' ? start : end;
+    if (Platform.OS !== 'web') {
+      return (
+        <PickerTile
+          icon={icon}
+          label={label}
+          value={
+            value
+              ? moment(value).format(mode === 'date' ? 'ddd, D MMM' : 'HH:mm')
+              : null
+          }
+          onPress={() => setPicker({ target, mode })}
+        />
+      );
+    }
+
+    return (
+      <View
+        style={[
+          ui.webPickerTile,
+          {
+            borderColor: value ? colors.primary + '60' : colors.border + '80',
+            backgroundColor: colors.background,
+          },
+        ]}
+      >
+        <MaterialIcons name={icon} size={18} color={colors.primary} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[ui.webPickerLabel, { color: colors.text }]}>{label}</Text>
+          {React.createElement('input', {
+            type: mode,
+            value: value
+              ? moment(value).format(mode === 'date' ? 'YYYY-MM-DD' : 'HH:mm')
+              : '',
+            min: mode === 'date' ? moment().format('YYYY-MM-DD') : undefined,
+            'aria-label': `${target} ${label}`,
+            onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+              const rawValue = event.currentTarget.value;
+              if (!rawValue) return;
+              const base =
+                value ?? withTime(new Date(), target === 'start' ? 9 : 10, 0);
+              let selected: Date;
+              if (mode === 'date') {
+                const [year, month, day] = rawValue.split('-').map(Number);
+                selected = new Date(year, month - 1, day);
+              } else {
+                const [hours, minutes] = rawValue.split(':').map(Number);
+                selected = withTime(base, hours, minutes);
+              }
+              if (!Number.isNaN(selected.getTime())) {
+                applyPickerSelection(target, mode, selected);
+              }
+            },
+            style: {
+              display: 'block',
+              width: '100%',
+              minWidth: 0,
+              padding: 0,
+              border: 0,
+              outline: 'none',
+              color: colors.textDarker,
+              backgroundColor: 'transparent',
+              fontSize: 14,
+            },
+          })}
+        </View>
+      </View>
+    );
   };
 
   // ---- save ----------------------------------------------------------------
@@ -778,33 +860,13 @@ export const CreateAssessmentScreen = ({ route, navigation }: Props) => {
           >
             <FieldLabel>Starts</FieldLabel>
             <View style={[ui.row, { marginBottom: 14 }]}>
-              <PickerTile
-                icon="calendar-month"
-                label="Date"
-                value={start ? moment(start).format('ddd, D MMM') : null}
-                onPress={() => setPicker({ target: 'start', mode: 'date' })}
-              />
-              <PickerTile
-                icon="schedule"
-                label="Time"
-                value={start ? moment(start).format('HH:mm') : null}
-                onPress={() => setPicker({ target: 'start', mode: 'time' })}
-              />
+              {renderSchedulePicker('start', 'date', 'Date', 'calendar-month')}
+              {renderSchedulePicker('start', 'time', 'Time', 'schedule')}
             </View>
             <FieldLabel>Ends</FieldLabel>
             <View style={ui.row}>
-              <PickerTile
-                icon="event-busy"
-                label="Date"
-                value={end ? moment(end).format('ddd, D MMM') : null}
-                onPress={() => setPicker({ target: 'end', mode: 'date' })}
-              />
-              <PickerTile
-                icon="schedule"
-                label="Time"
-                value={end ? moment(end).format('HH:mm') : null}
-                onPress={() => setPicker({ target: 'end', mode: 'time' })}
-              />
+              {renderSchedulePicker('end', 'date', 'Date', 'event-busy')}
+              {renderSchedulePicker('end', 'time', 'Time', 'schedule')}
             </View>
           </FormCard>
 
@@ -1079,6 +1141,18 @@ export const CreateAssessmentScreen = ({ route, navigation }: Props) => {
 const ui = StyleSheet.create({
   scroll: { paddingHorizontal: 16, paddingBottom: 40 },
   row: { flexDirection: 'row', gap: 10 },
+  webPickerTile: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 60,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+  },
+  webPickerLabel: { fontSize: 11, marginBottom: 2 },
   hint: { fontSize: 12, marginTop: 10, opacity: 0.75 },
   heroCenter: { alignItems: 'center', paddingVertical: 6 },
   heroIcon: {
