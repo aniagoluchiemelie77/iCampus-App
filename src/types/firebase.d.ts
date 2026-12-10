@@ -748,11 +748,11 @@ export interface Assignment {
   _id?: string;
   id: string;
   title: string;
-  description?: string;
   submissionInfo?: string;
   courseId: Course['courseId'];
   lectureId?: Lecture['id'];
   fileUrl?: string;
+  fileUrls?: string[];
   dueDate: string; 
   createdAt?: string;
   submissionMethod: 'Online' | 'Physical'; 

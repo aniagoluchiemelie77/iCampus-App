@@ -60,6 +60,69 @@ describe('navigateForNotification', () => {
     expect(navigation.navigate.mock.calls[0][1]).toMatchObject({ title: 'Assessments', assessmentId: 'A7' });
   });
 
+  it('shows scheduled lectures as details instead of opening a live session', () => {
+    const navigation = nav();
+    const showReminder = jest.fn();
+    const startTime = new Date(Date.now() + 30 * 60_000).toISOString();
+    navigateForNotification(
+      navigation,
+      {
+        actionType: 'LECTURE_SCHEDULED',
+        payload: {
+          lectureId: 'L3',
+          courseId: 'C1',
+          lectureType: 'Physical',
+          topicName: 'Lab session',
+          startTime,
+          endTime: new Date(Date.now() + 90 * 60_000).toISOString(),
+        },
+      },
+      user,
+      showReminder,
+    );
+
+    expect(showReminder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lectureId: 'L3',
+        topicName: 'Lab session',
+        start: new Date(startTime),
+      }),
+    );
+    expect(navigation.navigate).not.toHaveBeenCalledWith(
+      'LiveClassSessions',
+      expect.anything(),
+    );
+  });
+
+  it('does not open a physical lecture as a live class', () => {
+    const navigation = nav();
+    const showReminder = jest.fn();
+    const startTime = new Date(Date.now() + 30 * 60_000).toISOString();
+    navigateForNotification(
+      navigation,
+      {
+        actionType: 'LIVE_CLASS_STARTED',
+        payload: {
+          lectureId: 'L4',
+          courseId: 'C1',
+          lectureType: 'Physical',
+          topicName: 'Seminar',
+          startTime,
+        },
+      },
+      user,
+      showReminder,
+    );
+
+    expect(showReminder).toHaveBeenCalledWith(
+      expect.objectContaining({ lectureId: 'L4', lectureType: 'Physical' }),
+    );
+    expect(navigation.navigate).not.toHaveBeenCalledWith(
+      'LiveClassSessions',
+      expect.anything(),
+    );
+  });
+
   it('falls back to the details screen instead of a broken course page', () => {
     const navigation = nav();
     const item = { actionType: 'EXCEPTION_UPDATED', payload: { exceptionId: 'E1' } };

@@ -1904,11 +1904,17 @@ export const verifyFacialIdentity = async (
 };
 export const saveCourseMaterial = async (
   courseId: string,
-  payload: any,
-  signal?: AbortSignal
+  payload: {
+    resourceTitle: string;
+    file: { uri: string; name: string; type?: string };
+  },
+  signal?: AbortSignal,
 ): Promise<{ success: boolean; message?: string; error?: string }> => {
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
+    const formData = new FormData();
+    formData.append('resourceTitle', payload.resourceTitle);
+    await appendFile(formData, 'file', payload.file);
     const response = await fetchWithAuth(
       `${cleanBaseUrl}/users/lecturers/class/courses/uploadMaterial/${courseId}`,
       {
@@ -1916,9 +1922,9 @@ export const saveCourseMaterial = async (
         headers: {
           'X-Idempotency-Key': uuidv4(),
         },
-        body: JSON.stringify(payload),
+        body: formData,
         signal,
-      }
+      },
     );
     const result = await response.json();
     if (!response.ok) {
@@ -2006,11 +2012,11 @@ export const createAssignment = async (
   courseId: string,
   assignment: {
     title: string;
-    description: string;
     dueDate: string;
     submissionMethod: string;
     submissionInfo: string;
     fileUrl?: string;
+    fileUrls?: string[];
   },
 ): Promise<ApiResponse> => {
   try {

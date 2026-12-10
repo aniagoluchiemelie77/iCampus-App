@@ -560,11 +560,16 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
       const buffer = 30000;
       const delay = startTime - buffer - Date.now();
 
-      // Only re-render when the start gate opens. Refetching here used to
-      // replace activeTest, retrigger this effect, and loop forever.
       if (delay > 0) {
-        const timer = setTimeout(() => setStartGateTick(t => t + 1), delay);
-        return () => clearTimeout(timer);
+        const countdownTimer = setInterval(
+          () => setStartGateTick(t => t + 1),
+          60_000,
+        );
+        const gateTimer = setTimeout(() => setStartGateTick(t => t + 1), delay);
+        return () => {
+          clearInterval(countdownTimer);
+          clearTimeout(gateTimer);
+        };
       }
     }
   }, [activeTest, userRole, title]);
@@ -679,9 +684,10 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
                 );
               }
               const now = Date.now();
-              const startTime = new Date(activeTest.scheduledStart).getTime();
+              const scheduledStart = new Date(activeTest.scheduledStart);
+              const startTime = scheduledStart.getTime();
               const buffer = 30000;
-              if (now >= startTime - buffer) {
+              if (!Number.isFinite(startTime) || now >= startTime - buffer) {
                 return (
                   <RenderStudentTest
                     test={activeTest}
@@ -714,7 +720,10 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
                           { color: colors.textDarker },
                         ]}
                       >
-                        Wait a Moment
+                        {activeTest.title ||
+                          activeTest.testTitle ||
+                          activeTest.name ||
+                          'Assessment'}
                       </Text>
                       <Text
                         style={[
@@ -722,18 +731,37 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
                           { color: colors.text },
                         ]}
                       >
-                        This assessment is scheduled to start at {'\n'}
+                        This assessment is scheduled to start on {'\n'}
                         <Text style={{ fontWeight: 'bold' }}>
-                          {new Date(
-                            activeTest.scheduledStart,
-                          ).toLocaleTimeString()}
+                          {scheduledStart.toLocaleDateString(undefined, {
+                            weekday: 'long',
+                            month: 'long',
+                            day: 'numeric',
+                            year: 'numeric',
+                          })}
+                          {' at '}
+                          {scheduledStart.toLocaleTimeString(undefined, {
+                            hour: 'numeric',
+                            minute: '2-digit',
+                          })}
+                        </Text>
+                        {'\n'}
+                        Starts in{' '}
+                        <Text style={{ fontWeight: 'bold' }}>
+                          {Math.max(
+                            1,
+                            Math.ceil((startTime - now) / 60_000),
+                          )}{' '}
+                          {Math.ceil((startTime - now) / 60_000) === 1
+                            ? 'minute'
+                            : 'minutes'}
                         </Text>
                         .
                       </Text>
                       <CustomButton
-                        title="Refresh Status"
+                        title="Back to Course"
                         style={[CourseActionStyles.doneButton]}
-                        onPress={fetchTests}
+                        onPress={goBack}
                       />
                     </View>
                   </View>

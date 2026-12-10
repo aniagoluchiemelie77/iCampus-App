@@ -14,6 +14,7 @@ import { ActionModal } from './LogoutModal.tsx';
 import { CustomButton } from '../assets/components/AppUIComponents';
 import {
   View,
+  Image,
   TextInput,
   ScrollView,
   Text,
@@ -75,7 +76,10 @@ import {
   saveCourseMaterial,
   createPublicMeeting,
 } from '../api/localPostApis';
-import { uploadFileToFirebaseClient } from '../utils/CloudinaryPresetHelper';
+import {
+  uploadFileToFirebaseClient,
+  uploadToCloudinary,
+} from '../utils/CloudinaryPresetHelper';
 import { deleteCourseMaterial } from '../api/localDeleteApis';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { updateCourseContent, updateLectureDetails } from '../api/localPutApis';
@@ -95,6 +99,7 @@ import {
   safeToISOString,
 } from '../utils/dateFormatter';
 import { useDateTimePicker } from '../hooks/useDateTimePicker';
+import { mimeFromUri } from '../utils/formDataFile';
 import {
   fetchAllAssignments,
   getAssessmentAnalysisUrl,
@@ -393,6 +398,11 @@ export const getChartConfig = (colors: any, isDarkMode: boolean) => ({
     stroke: isDarkMode ? `${colors.text}20` : '#ECEFF1',
   },
 });
+const toLocalDateTimeInputValue = (date: Date) => {
+  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return localDate.toISOString().slice(0, 16);
+};
+
 const CreateAssignmentModal = ({
   visible,
   onClose,
@@ -401,7 +411,6 @@ const CreateAssignmentModal = ({
   colors,
 }: CreateAssignmentProps) => {
   const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
   const [submissionInfo, setSubmissionInfo] = useState(
     'Submit to your course rep',
   );
@@ -410,11 +419,11 @@ const CreateAssignmentModal = ({
   const [selectedFile, setSelectedFile] = useState<{
     uri: string;
     name: string;
-    type: string;
   } | null>(null);
+  const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [isUploadingMedia, setIsUploadingMedia] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const { pickImage, pickDocument } = useMediaPicker();
+  const { pickDocument, pickProductImages } = useMediaPicker();
   const handlePickFile = async () => {
     try {
       const fileData = await pickDocument();
@@ -422,7 +431,6 @@ const CreateAssignmentModal = ({
         setSelectedFile({
           uri: fileData.uri,
           name: fileData.name || 'document.pdf',
-          type: fileData.type || 'application/pdf',
         });
       }
     } catch (err: any) {
@@ -439,13 +447,19 @@ const CreateAssignmentModal = ({
   };
 
   const handlePickImage = async () => {
-    const fileData = await pickImage();
-    if (fileData) {
-      setSelectedFile({
-        uri: fileData.uri || '',
-        name: fileData.name || `${Date.now()}.jpg`,
-        type: fileData.type || 'image/jpeg',
-      });
+    const remainingSlots = 5 - selectedImages.length;
+    if (remainingSlots <= 0) {
+      Toast.show({ type: 'info', text1: 'Maximum of 5 images allowed' });
+      return;
+    }
+    const imageUris = await pickProductImages(remainingSlots);
+    if (imageUris?.length) {
+      setSelectedImages(current =>
+        [
+          ...current,
+          ...imageUris.filter(uri => !current.includes(uri)),
+        ].slice(0, 5),
+      );
     }
   };
   const handleCreate = async () => {
@@ -454,40 +468,41 @@ const CreateAssignmentModal = ({
     }
     setIsSaving(true);
     try {
-      let cloudStorageUrl = null;
+      const attachmentUrls: string[] = [];
+      setIsUploadingMedia(selectedImages.length > 0 || !!selectedFile);
+      for (const imageUri of selectedImages) {
+        attachmentUrls.push(
+          await uploadToCloudinary(imageUri, 'assignment-attachments'),
+        );
+      }
       if (selectedFile) {
-        setIsUploadingMedia(true);
         const uploadResult = await uploadFileToFirebaseClient(
           selectedFile.uri,
           'assignments-briefs',
         );
         if (uploadResult.success && uploadResult.data) {
-          cloudStorageUrl = uploadResult.data.permanentUrl;
-          setIsUploadingMedia(false);
+          attachmentUrls.push(uploadResult.data.permanentUrl);
         } else {
-          return Toast.show({
-            type: 'error',
-            text1: 'Media Upload Failed',
-            text2:
-              uploadResult.message ||
-              'Could not verify remote attachment reference.',
-          });
+          throw new Error(
+            uploadResult.message || 'Could not upload the selected document.',
+          );
         }
       }
       const result = await createAssignment(courseId, {
         title: title.trim(),
-        description: description.trim(),
         dueDate: safeToISOString(date) ?? new Date().toISOString(),
         submissionMethod: 'Physical',
         submissionInfo: submissionInfo.trim(),
-        ...(cloudStorageUrl ? { fileUrl: cloudStorageUrl } : {}),
+        ...(attachmentUrls.length
+          ? { fileUrl: attachmentUrls[0], fileUrls: attachmentUrls }
+          : {}),
       });
       if (result.success) {
         Toast.show({ type: 'success', text1: 'Assignment Posted' });
         setTitle('');
-        setDescription('');
         setSubmissionInfo('Submit to your course rep');
         setSelectedFile(null);
+        setSelectedImages([]);
         setDate(new Date());
         if (onRefresh) onRefresh();
         onClose();
@@ -542,21 +557,6 @@ const CreateAssignmentModal = ({
               onChangeText={setTitle}
               placeholderTextColor={colors.inputTextHolder}
             />
-            <Text style={[CourseActionStyles.label, { color: colors.text }]}>
-              Description:
-            </Text>
-            <TextInput
-              style={[
-                CourseActionStyles.input,
-                { color: colors.text, borderColor: colors.border },
-              ]}
-              placeholder="Instructions / Description (Optional)"
-              multiline
-              value={description}
-              onChangeText={setDescription}
-              placeholderTextColor={colors.inputTextHolder}
-            />
-
             {/* Submission Info Input Field */}
             <Text style={[CourseActionStyles.label, { color: colors.text }]}>
               Submission Routing Instructions:
@@ -572,40 +572,68 @@ const CreateAssignmentModal = ({
               placeholderTextColor={colors.inputTextHolder}
             />
 
-            <TouchableOpacity
-              style={[
-                CourseActionStyles.dateSelector,
-                { backgroundColor: colors.btnColor },
-              ]}
-              onPress={() => setOpen(true)}
-            >
-              <MaterialIcons
-                name="calendar-month"
-                size={20}
-                color={colors.btnTextColor}
-              />
-              <Text
+            <View style={{ position: 'relative' }}>
+              <TouchableOpacity
                 style={[
-                  CourseActionStyles.dateText,
-                  { color: colors.btnTextColor },
+                  CourseActionStyles.dateSelector,
+                  { backgroundColor: colors.btnColor },
                 ]}
+                onPress={() => setOpen(true)}
               >
-                Due: {date.toDateString()}
-              </Text>
-            </TouchableOpacity>
-
-            <DatePicker
-              modal
-              open={open}
-              date={date}
-              mode="datetime"
-              minimumDate={new Date()}
-              onConfirm={datei => {
-                setOpen(false);
-                setDate(datei);
-              }}
-              onCancel={() => setOpen(false)}
-            />
+                <MaterialIcons
+                  name="calendar-month"
+                  size={20}
+                  color={colors.btnTextColor}
+                />
+                <Text
+                  style={[
+                    CourseActionStyles.dateText,
+                    { color: colors.btnTextColor },
+                  ]}
+                >
+                  Due: {date.toLocaleDateString()} ·{' '}
+                  {date.toLocaleTimeString([], {
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  })}
+                </Text>
+              </TouchableOpacity>
+              {Platform.OS === 'web'
+                ? React.createElement('input', {
+                    type: 'datetime-local',
+                    value: toLocalDateTimeInputValue(date),
+                    min: toLocalDateTimeInputValue(new Date()),
+                    'aria-label': 'Assignment due date and time',
+                    onChange: event => {
+                      const selectedDate = new Date(event.currentTarget.value);
+                      if (!Number.isNaN(selectedDate.getTime())) {
+                        setDate(selectedDate);
+                      }
+                    },
+                    style: {
+                      position: 'absolute',
+                      inset: 0,
+                      width: '100%',
+                      height: '100%',
+                      opacity: 0,
+                      cursor: 'pointer',
+                    },
+                  })
+                : (
+                    <DatePicker
+                      modal
+                      open={open}
+                      date={date}
+                      mode="datetime"
+                      minimumDate={new Date()}
+                      onConfirm={datei => {
+                        setOpen(false);
+                        setDate(datei);
+                      }}
+                      onCancel={() => setOpen(false)}
+                    />
+                  )}
+            </View>
 
             {/* Fixed Submission Mode View */}
             <Text style={[CourseActionStyles.label, { color: colors.text }]}>
@@ -645,9 +673,7 @@ const CreateAssignmentModal = ({
                   numberOfLines={1}
                   ellipsizeMode="tail"
                 >
-                  {selectedFile && selectedFile.type.includes('application')
-                    ? selectedFile.name
-                    : 'Pick Document'}
+                  {selectedFile?.name || 'Pick Document'}
                 </Text>
               </TouchableOpacity>
 
@@ -667,12 +693,63 @@ const CreateAssignmentModal = ({
                   numberOfLines={1}
                   ellipsizeMode="tail"
                 >
-                  {selectedFile && selectedFile.type.includes('image')
-                    ? selectedFile.name
-                    : 'Pick Image'}
+                  Add Images {selectedImages.length ? `(${selectedImages.length}/5)` : ''}
                 </Text>
               </TouchableOpacity>
             </View>
+            {selectedImages.length > 0 && (
+              <View
+                style={{
+                  flexDirection: 'row',
+                  flexWrap: 'wrap',
+                  gap: 10,
+                  marginBottom: 15,
+                }}
+              >
+                {selectedImages.map((uri, index) => (
+                  <View
+                    key={`${uri}-${index}`}
+                    style={{ width: 76, height: 76, position: 'relative' }}
+                  >
+                    <Image
+                      source={{ uri }}
+                      style={{
+                        width: 76,
+                        height: 76,
+                        borderRadius: 10,
+                        backgroundColor: colors.border,
+                      }}
+                      accessibilityLabel={`Assignment image ${index + 1}`}
+                    />
+                    <TouchableOpacity
+                      onPress={() =>
+                        setSelectedImages(images =>
+                          images.filter(
+                            (_, imageIndex) => imageIndex !== index,
+                          ),
+                        )
+                      }
+                      disabled={isSaving}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove assignment image ${index + 1}`}
+                      style={{
+                        position: 'absolute',
+                        top: -6,
+                        right: -6,
+                        width: 24,
+                        height: 24,
+                        borderRadius: 12,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: colors.primary,
+                      }}
+                    >
+                      <MaterialIcons name="close" size={16} color="#fff" />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
+            )}
 
             <View style={CourseActionStyles.modalActions}>
               <TouchableOpacity
@@ -1061,41 +1138,6 @@ export const RenderContents = ({
     setSelectedImageName(null);
     setModalVisible(true);
   };
-  const handleExtractFromImage = async () => {
-    try {
-      const image = await pickImage();
-      if (!image) return;
-      setIsExtractingContent(true);
-      setSelectedImageName(image.name);
-      const result = await extractCourseContentFromImage(course.courseId, {
-        uri: image.uri,
-        name: image.name,
-        type: 'image/jpeg',
-      });
-      if (!result.success || !result.content) {
-        setSelectedImageName(null);
-        Toast.show({
-          type: 'error',
-          text1: 'Could not extract course content',
-          text2:
-            result.error || 'Try a clearer image that relates to this course.',
-          position: 'bottom',
-          bottomOffset: insets.bottom || 20,
-        });
-        return;
-      }
-      setCurrentText(result.content);
-      Toast.show({
-        type: 'success',
-        text1: 'Content extracted',
-        text2: 'Review the extracted text before saving it.',
-        position: 'bottom',
-        bottomOffset: insets.bottom || 20,
-      });
-    } finally {
-      setIsExtractingContent(false);
-    }
-  };
   const handleDeletePress = (index: number) => {
     setSelectedCourseContent({
       index,
@@ -1301,38 +1343,6 @@ export const RenderContents = ({
                     ? 'Edit Course Content'
                     : 'Create Course Content'}
                 </Text>
-                <TouchableOpacity
-                  onPress={handleExtractFromImage}
-                  disabled={isExtractingContent}
-                  style={{
-                    minHeight: 44,
-                    borderWidth: 1,
-                    borderColor: colors.border,
-                    borderRadius: 12,
-                    paddingHorizontal: 14,
-                    marginBottom: 12,
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 8,
-                    opacity: isExtractingContent ? 0.65 : 1,
-                  }}
-                >
-                  {isExtractingContent ? (
-                    <ActivityIndicator size="small" color={colors.primary} />
-                  ) : (
-                    <MaterialIcons
-                      name="document-scanner"
-                      size={20}
-                      color={colors.primary}
-                    />
-                  )}
-                  <Text style={{ color: colors.primary, fontWeight: '700' }}>
-                    {isExtractingContent
-                      ? 'Checking and extracting image...'
-                      : 'Extract content from image'}
-                  </Text>
-                </TouchableOpacity>
                 {!!selectedImageName && (
                   <Text
                     style={{
@@ -1500,34 +1510,20 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
       setIsUploading(true);
       Toast.show({
         type: 'info',
-        text1: 'Uploading to cloud storage...',
+        text1: 'Uploading to Upstash Blob...',
         position: 'bottom',
       });
-      const firebaseResult = await uploadFileToFirebaseClient(
-        selectedFile.uri,
-        'course-materials',
-      );
-
-      if (!firebaseResult.success || !firebaseResult.data?.permanentUrl) {
-        throw new Error('Cloud storage processing failed.');
-      }
-
-      Toast.show({
-        type: 'info',
-        text1: 'Syncing with backend...',
-        position: 'bottom',
-      });
-      const payload = {
+      const apiResult = await saveCourseMaterial(course.courseId, {
         resourceTitle:
           uploadTitleInput.trim() || selectedFile.name || 'Untitled Document',
-        resourceUrl: firebaseResult.data.permanentUrl,
-        resourceSize: selectedFile.size || 0,
-        resourceMimetype:
-          selectedFile.type ||
-          selectedFile.mimeType ||
-          'application/octet-stream',
-      };
-      const apiResult = await saveCourseMaterial(course.courseId, payload);
+        file: {
+          uri: selectedFile.uri,
+          name: selectedFile.name || 'course-material',
+          type:
+            selectedFile.mimeType ||
+            mimeFromUri(selectedFile.uri, 'file'),
+        },
+      });
       if (apiResult.success) {
         Toast.show({
           type: 'success',

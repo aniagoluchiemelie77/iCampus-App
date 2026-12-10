@@ -3,6 +3,7 @@
 
 import { Alert } from 'react-native';
 import { openLecturerAttendance } from './lectureAttendance';
+import { resolveLectureTime } from './lectureTime';
 
 export interface NotificationLike {
   actionType?: string;
@@ -57,12 +58,18 @@ const parseInstant = (value: any) => {
   return Number.isNaN(d.getTime()) ? null : d;
 };
 
-/** What a LECTURE_REMINDER is about, or null if it can't be acted on. */
+/** What a lecture notification is about, or null if it can't be acted on. */
 export const getLectureReminderInfo = (
   item: NotificationLike,
   user: { uid?: string; usertype?: string },
 ): LectureReminderInfo | null => {
-  if (item.actionType !== 'LECTURE_REMINDER') return null;
+  if (
+    !['LECTURE_REMINDER', 'LECTURE_SCHEDULED', 'LIVE_CLASS_STARTED'].includes(
+      item.actionType || '',
+    )
+  ) {
+    return null;
+  }
   const payload = item.payload || {};
   const lectureId = payload.lectureId;
   const courseId = payload.courseId;
@@ -70,8 +77,19 @@ export const getLectureReminderInfo = (
 
   const normalizedType = String(payload.lectureType || '').toLowerCase();
   if (normalizedType === 'recorded') return null;
-  const lectureType = normalizedType === 'online' ? 'Online' : 'Physical';
+  const lectureType =
+    normalizedType === 'online' ||
+    (!normalizedType && item.actionType === 'LIVE_CLASS_STARTED')
+      ? 'Online'
+      : 'Physical';
   const topicName = payload.topicName || 'Lecture';
+  const lectureData = {
+    date: payload.date || payload.startTime || payload.startAt,
+    startAt: payload.startAt,
+    endAt: payload.endAt,
+    startTime: payload.startTime,
+    endTime: payload.endTime,
+  };
   return {
     lectureId,
     courseId,
@@ -86,17 +104,32 @@ export const getLectureReminderInfo = (
       user.usertype === 'lecturer' ||
       payload.isLecturer === true ||
       payload.isLecturer === 'true',
-    start: parseInstant(payload.startTime),
-    end: parseInstant(payload.endTime),
+    start:
+      parseInstant(payload.startAt) ||
+      parseInstant(payload.startTime) ||
+      resolveLectureTime(lectureData, 'start'),
+    end:
+      parseInstant(payload.endAt) ||
+      parseInstant(payload.endTime) ||
+      resolveLectureTime(lectureData, 'end'),
     lecture: {
       id: lectureId,
       courseId,
       topicName,
       lectureType,
       location: payload.location || '',
-      startTime: payload.startTime || new Date().toISOString(),
-      endTime: payload.endTime || payload.startTime || new Date().toISOString(),
-      date: payload.date || payload.startTime || new Date().toISOString(),
+      startTime: payload.startTime || payload.startAt || new Date().toISOString(),
+      endTime:
+        payload.endTime ||
+        payload.endAt ||
+        payload.startTime ||
+        payload.startAt ||
+        new Date().toISOString(),
+      date:
+        payload.date ||
+        payload.startAt ||
+        payload.startTime ||
+        new Date().toISOString(),
       status: 'scheduled' as const,
       isTaught: false,
     },
@@ -116,6 +149,15 @@ export const showLectureReminderPrompt = (
 ) => {
   const info = getLectureReminderInfo(item, user);
   if (!info) return false;
+  const isUpcoming = !!info.start && Date.now() < info.start.getTime();
+  if (item.actionType === 'LECTURE_SCHEDULED' && !isUpcoming) return false;
+  if (
+    item.actionType === 'LIVE_CLASS_STARTED' &&
+    info.lectureType === 'Online' &&
+    !isUpcoming
+  ) {
+    return false;
+  }
   // An old reminder (tapped late, or replayed on launch) must not offer to
   // join or take attendance for a class that is already over.
   const endMs = (info.end ?? info.start)?.getTime();
@@ -257,6 +299,9 @@ export const navigateForNotification = (
       break;
 
     case 'LIVE_CLASS_STARTED':
+      if (showLectureReminderPrompt(navigation, item, user, onLectureReminder)) {
+        return;
+      }
       if (payload.lectureId) {
         navigation.navigate('LiveClassSessions', {
           lectureId: payload.lectureId,
@@ -274,7 +319,8 @@ export const navigateForNotification = (
     case 'LECTURE_SCHEDULED':
     case 'LECTURE_REMINDER':
       if (
-        item.actionType === 'LECTURE_REMINDER' &&
+        (item.actionType === 'LECTURE_REMINDER' ||
+          item.actionType === 'LECTURE_SCHEDULED') &&
         showLectureReminderPrompt(navigation, item, user, onLectureReminder)
       ) {
         return;
