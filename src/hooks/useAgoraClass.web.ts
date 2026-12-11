@@ -16,7 +16,8 @@ import AgoraRTC, {
 import { fetchAgoraToken } from '../api/localGetApis';
 import { setAgoraVideoTrack } from '../web/agora.web';
 
-export type AgoraClassStatus = 'idle' | 'connecting' | 'joined' | 'reconnecting' | 'failed';
+export type AgoraClassStatus =
+  'idle' | 'connecting' | 'joined' | 'reconnecting' | 'failed';
 
 AgoraRTC.setLogLevel(3); // warnings and errors only
 
@@ -68,6 +69,7 @@ export const useAgoraClass = ({
   onMicAudioRef.current = onMicAudio;
   const onScreenShareEndedRef = useRef(onScreenShareEnded);
   onScreenShareEndedRef.current = onScreenShareEnded;
+  const videoClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [status, setStatus] = useState<AgoraClassStatus>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -119,6 +121,10 @@ export const useAgoraClass = ({
       if (mediaType === 'audio') {
         user.audioTrack?.play();
       } else if (user.videoTrack) {
+        if (videoClearTimerRef.current) {
+          clearTimeout(videoClearTimerRef.current);
+          videoClearTimerRef.current = null;
+        }
         setAgoraVideoTrack(uid, user.videoTrack);
         if (uid === hostUidRef.current) {
           setHostPresent(true);
@@ -131,8 +137,11 @@ export const useAgoraClass = ({
     client.on('user-unpublished', (user, mediaType) => {
       if (mediaType !== 'video') return;
       const uid = Number(user.uid);
-      setAgoraVideoTrack(uid, null);
-      if (uid === hostUidRef.current) setHostVideoOn(false);
+      if (videoClearTimerRef.current) clearTimeout(videoClearTimerRef.current);
+      videoClearTimerRef.current = setTimeout(() => {
+        setAgoraVideoTrack(uid, null);
+        if (uid === hostUidRef.current) setHostVideoOn(false);
+      }, 350);
     });
     client.on('connection-state-change', (state: string) => {
       if (cancelled) return;
@@ -203,6 +212,8 @@ export const useAgoraClass = ({
       setHostVideoOn(false);
       setIsScreenSharing(false);
       setRemoteCount(0);
+      if (videoClearTimerRef.current) clearTimeout(videoClearTimerRef.current);
+      videoClearTimerRef.current = null;
     };
   }, [enabled, lectureId, role, attempt]);
 
@@ -210,10 +221,13 @@ export const useAgoraClass = ({
   useEffect(() => {
     const mic = micRef.current;
     if (!mic || status !== 'joined' || !micAudioActive) return;
-    const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
+    const AudioCtx =
+      (window as any).AudioContext || (window as any).webkitAudioContext;
     if (!AudioCtx) return;
     const ctx: AudioContext = new AudioCtx({ sampleRate: SAMPLE_RATE });
-    const source = ctx.createMediaStreamSource(new MediaStream([mic.getMediaStreamTrack()]));
+    const source = ctx.createMediaStreamSource(
+      new MediaStream([mic.getMediaStreamTrack()]),
+    );
     const processor = ctx.createScriptProcessor(2048, 1, 1);
     let pending = new Int16Array(0);
     processor.onaudioprocess = event => {
@@ -226,7 +240,9 @@ export const useAgoraClass = ({
       }
       let offset = 0;
       while (pcm.length - offset >= CHUNK_SAMPLES) {
-        onMicAudioRef.current?.(pcm.slice(offset, offset + CHUNK_SAMPLES).buffer);
+        onMicAudioRef.current?.(
+          pcm.slice(offset, offset + CHUNK_SAMPLES).buffer,
+        );
         offset += CHUNK_SAMPLES;
       }
       pending = pcm.slice(offset);
@@ -320,7 +336,10 @@ export const useAgoraClass = ({
     try {
       if (speaking) {
         await client.setClientRole('host');
-        const mic = await AgoraRTC.createMicrophoneAudioTrack({ AEC: true, ANS: true });
+        const mic = await AgoraRTC.createMicrophoneAudioTrack({
+          AEC: true,
+          ANS: true,
+        });
         micRef.current = mic;
         setMicVersion(v => v + 1);
         await client.publish(mic);

@@ -1,11 +1,18 @@
-import 'react-native-get-random-values'; 
+import 'react-native-get-random-values';
 import { v4 as uuidv4 } from 'uuid';
 import { baseUrl } from '../components/HomeScreenComponents';
 import Toast from 'react-native-toast-message';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { CommonActions } from '@react-navigation/native';
 import DeviceInfo from 'react-native-device-info';
-import { CourseException, Lecture, CreateLecturePayload, CreateTestPayload, PostComment, User} from '../types/firebase';
+import {
+  CourseException,
+  Lecture,
+  CreateLecturePayload,
+  CreateTestPayload,
+  PostComment,
+  User,
+} from '../types/firebase';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import {
   fetchWithAuth,
@@ -14,7 +21,7 @@ import {
   teardownPushNotifications,
 } from '../utils/userTokenAuth';
 import { clearSession } from '../utils/session';
-import {getAdaptiveTimeout} from '../utils/DeviceNetworkStrengthDetector.ts';
+import { getAdaptiveTimeout } from '../utils/DeviceNetworkStrengthDetector.ts';
 import { appendFile, toFormDataFile } from '../utils/formDataFile';
 
 interface ServiceResponse {
@@ -24,11 +31,14 @@ interface ServiceResponse {
 }
 export const requestAcademicSessionRecap = async (session: string) => {
   try {
-    const response = await fetchWithAuth(`${baseUrl}users/academic-session-recap`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ session }),
-    });
+    const response = await fetchWithAuth(
+      `${baseUrl}users/academic-session-recap`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session }),
+      },
+    );
     const result = await response.json();
     return {
       success: response.ok && result.success !== false,
@@ -60,7 +70,7 @@ interface ApiOptions {
   idempotencyKey?: string;
   successToast?: { type: 'success' | 'info'; title: string; message: string };
   errorTitle?: string;
-};
+}
 interface ScheduleLectureResponse {
   success: boolean;
   message?: string;
@@ -81,10 +91,10 @@ interface VerifyOtpPayload {
 interface SaveAssessmentResponse {
   success: boolean;
   message?: string;
-  data?: CreateTestPayload; 
+  data?: CreateTestPayload;
   error?: string;
 }
- interface DownloadReportResponse {
+interface DownloadReportResponse {
   success: boolean;
   message?: string;
   localPath?: string;
@@ -107,7 +117,7 @@ interface ApiResponse {
   data?: any;
   error?: string;
 }
- interface SubmitTestResponse {
+interface SubmitTestResponse {
   success: boolean;
   message: string;
   data?: any;
@@ -135,12 +145,12 @@ interface SystemNotificationPayload {
   title: string;
   message: string;
   category: string;
-  [key: string]: any; 
+  [key: string]: any;
 }
 
 export const fetchInquiryFromBackend = async (
   userType: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<{ inquiryId: string }> => {
   const TIMEOUT_MS = await getAdaptiveTimeout();
   const controller = new AbortController();
@@ -153,29 +163,32 @@ export const fetchInquiryFromBackend = async (
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
 
-    const response = await fetchWithAuth(`${cleanBaseUrl}/verifyUser/persona/create-inquiry`, {
-      method: 'POST',
-      body: JSON.stringify({
-        userType: userType,
-      }),
-      signal: controller.signal,
-    });
+    const response = await fetchWithAuth(
+      `${cleanBaseUrl}/verifyUser/persona/create-inquiry`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          userType: userType,
+        }),
+        signal: controller.signal,
+      },
+    );
 
     clearTimeout(timeoutId);
     const data = await response.json();
 
     if (!response.ok || !data.inquiryId) {
       const errorMsg = data?.error || 'Failed to create inquiry';
-      console.error("Failed to create inquiry:", errorMsg);
+      console.error('Failed to create inquiry:', errorMsg);
       Toast.show({
         type: 'error',
         text1: 'Fetch Error',
         text2: errorMsg,
       });
-      return { inquiryId: '' }; 
+      return { inquiryId: '' };
     }
 
-    return { inquiryId: data.inquiryId }; 
+    return { inquiryId: data.inquiryId };
   } catch (error: any) {
     clearTimeout(timeoutId);
 
@@ -188,7 +201,7 @@ export const fetchInquiryFromBackend = async (
       return { inquiryId: '' };
     }
 
-    console.error("Backend Error:", error);
+    console.error('Backend Error:', error);
     Toast.show({
       type: 'error',
       text1: 'Fetch Error',
@@ -199,7 +212,7 @@ export const fetchInquiryFromBackend = async (
 };
 export const revokeDeviceSession = async (
   session: { sessionId?: string; deviceId?: string },
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<{ success: boolean; message?: string }> => {
   const TIMEOUT_MS = await getAdaptiveTimeout();
   const controller = new AbortController();
@@ -227,8 +240,9 @@ export const revokeDeviceSession = async (
     const data = await response.json();
 
     if (!response.ok || !data.success) {
-      const errorMessage = data?.error || data?.message || 'Failed to log out device';
-      console.error("Failed to revoke session:", errorMessage);
+      const errorMessage =
+        data?.error || data?.message || 'Failed to log out device';
+      console.error('Failed to revoke session:', errorMessage);
       Toast.show({
         type: 'error',
         text1: 'Revoke Error',
@@ -248,11 +262,15 @@ export const revokeDeviceSession = async (
     clearTimeout(timeoutId);
 
     if (error.name === 'AbortError') {
-      Toast.show({ type: 'error', text1: 'Timeout Error', text2: 'Session revocation timed out.' });
+      Toast.show({
+        type: 'error',
+        text1: 'Timeout Error',
+        text2: 'Session revocation timed out.',
+      });
       return { success: false, message: 'Request timed out.' };
     }
 
-    console.error("Backend Error:", error);
+    console.error('Backend Error:', error);
     Toast.show({
       type: 'error',
       text1: 'Connection Error',
@@ -267,10 +285,15 @@ export const askIAssistantAgent = async (
     history: { role: 'user' | 'model'; content: string }[];
     contextType: string;
     contextData: any;
-    userState?: any; 
+    userState?: any;
   },
-  signal?: AbortSignal
-): Promise<{ success: boolean; reply?: string; ticketId?: string; error?: string }> => {
+  signal?: AbortSignal,
+): Promise<{
+  success: boolean;
+  reply?: string;
+  ticketId?: string;
+  error?: string;
+}> => {
   const { message, history, contextType, contextData } = params;
   // AI replies (especially with attachments) regularly take 20–40s; the
   // generic adaptive timeout aborted them.
@@ -280,15 +303,21 @@ export const askIAssistantAgent = async (
   // course objects, which pushed the body past the server's 100kb limit and
   // made every request fail.
   const pick = (v: any) =>
-    typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, 300) : undefined;
+    typeof v === 'string' || typeof v === 'number'
+      ? String(v).slice(0, 300)
+      : undefined;
   const safeContext = contextData
     ? Object.fromEntries(
         Object.entries({
           id: pick(contextData.id),
           title: pick(contextData.title),
           name: pick(contextData.name),
-          courseCode: pick(contextData.courseCode ?? contextData.course?.courseCode),
-          courseTitle: pick(contextData.courseTitle ?? contextData.course?.courseTitle),
+          courseCode: pick(
+            contextData.courseCode ?? contextData.course?.courseCode,
+          ),
+          courseTitle: pick(
+            contextData.courseTitle ?? contextData.course?.courseTitle,
+          ),
           topicName: pick(contextData.topicName),
           attachmentUrl: pick(contextData.attachmentUrl),
         }).filter(([, v]) => v !== undefined),
@@ -340,17 +369,23 @@ export const askIAssistantAgent = async (
             : 'The assistant could not answer. Try again.');
       return { success: false, error: errorMsg };
     }
-    
+
     return { success: true, reply: data.reply, ticketId: data.ticketId };
   } catch (error: any) {
     clearTimeout(timeoutId);
 
     // The chat screen shows these inline with a retry, so no toast here.
     if (error.name === 'AbortError') {
-      return { success: false, error: 'That took too long. Tap retry to try again.' };
+      return {
+        success: false,
+        error: 'That took too long. Tap retry to try again.',
+      };
     }
     console.error('Ask AI Assistant Error:', error);
-    return { success: false, error: "Couldn't reach the assistant. Check your connection." };
+    return {
+      success: false,
+      error: "Couldn't reach the assistant. Check your connection.",
+    };
   }
 };
 export const handleLogout = async (navigation: any) => {
@@ -367,7 +402,7 @@ export const handleLogout = async (navigation: any) => {
       }),
     });
   } catch (error) {
-    console.error("Logout action failed", error);
+    console.error('Logout action failed', error);
   } finally {
     // After the revoke call (it needs the token value), and even if it failed.
     await teardownPushNotifications();
@@ -384,7 +419,7 @@ export const handleLogout = async (navigation: any) => {
       CommonActions.reset({
         index: 0,
         routes: [{ name: 'Login' }],
-      })
+      }),
     );
   }
 };
@@ -397,7 +432,7 @@ export const verifySignupEmail = async (email: string) => {
   try {
     const response = await fetch(`${baseUrl}users/verifyEmail`, {
       method: 'POST',
-      headers: { 
+      headers: {
         'Content-Type': 'application/json',
         'Idempotency-Key': idempotencyKey,
       },
@@ -409,28 +444,32 @@ export const verifySignupEmail = async (email: string) => {
     const data = await response.json();
 
     if (!response.ok) {
-      return { 
-        success: false, 
+      return {
+        success: false,
         message: data?.message || data?.error || 'Email verification failed',
-        status: response.status 
+        status: response.status,
       };
     }
 
-    return { 
-      success: true, 
-      message: data?.message || 'Verification code sent successfully', 
+    return {
+      success: true,
+      message: data?.message || 'Verification code sent successfully',
       status: response.status,
     };
   } catch (error: any) {
     clearTimeout(timeoutId);
 
     if (error.name === 'AbortError') {
-      return { success: false, aborted: true, message: 'Email verification request timed out.' };
+      return {
+        success: false,
+        aborted: true,
+        message: 'Email verification request timed out.',
+      };
     }
 
-    return { 
-      success: false, 
-      message: 'Network error occurred while sending verification code.' 
+    return {
+      success: false,
+      message: 'Network error occurred while sending verification code.',
     };
   }
 };
@@ -443,7 +482,7 @@ export const verifySignupEmailCode = async (email: string, code: string) => {
   try {
     const response = await fetch(`${baseUrl}users/verifyEmailCode`, {
       method: 'POST',
-      headers: { 
+      headers: {
         'Content-Type': 'application/json',
         'Idempotency-Key': idempotencyKey,
       },
@@ -455,15 +494,15 @@ export const verifySignupEmailCode = async (email: string, code: string) => {
     const data = await response.json();
 
     if (!response.ok || !data.verified) {
-      return { 
-        verified: false, 
+      return {
+        verified: false,
         success: false,
         message: data?.message || 'Invalid or expired code',
-        status: response.status 
+        status: response.status,
       };
     }
 
-    return { 
+    return {
       verified: true,
       success: true,
       message: data?.message || 'Email verified successfully',
@@ -476,19 +515,26 @@ export const verifySignupEmailCode = async (email: string, code: string) => {
     clearTimeout(timeoutId);
 
     if (error.name === 'AbortError') {
-      return { verified: false, success: false, message: 'Verification request timed out.' };
+      return {
+        verified: false,
+        success: false,
+        message: 'Verification request timed out.',
+      };
     }
 
-    return { 
-      verified: false, 
+    return {
+      verified: false,
       success: false,
-      message: 'Network error occurred during verification.' 
+      message: 'Network error occurred during verification.',
     };
   }
 };
-export const handleRegisterUser = async (registrationData: any, maxRetries = 3) => {
+export const handleRegisterUser = async (
+  registrationData: any,
+  maxRetries = 3,
+) => {
   const idempotencyKey = uuidv4();
-  
+
   let attempt = 0;
   const TIMEOUT_MS = await getAdaptiveTimeout();
 
@@ -500,9 +546,9 @@ export const handleRegisterUser = async (registrationData: any, maxRetries = 3) 
     try {
       const response = await fetch(`${baseUrl}users/register`, {
         method: 'POST',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
-          'Idempotency-Key': idempotencyKey, 
+          'Idempotency-Key': idempotencyKey,
         },
         body: JSON.stringify(registrationData),
         signal: controller.signal,
@@ -512,57 +558,60 @@ export const handleRegisterUser = async (registrationData: any, maxRetries = 3) 
       const data = await response.json();
       if (!response.ok) {
         if (response.status >= 400 && response.status < 500) {
-          return { 
-            success: false, 
+          return {
+            success: false,
             message: data.message || data.error || 'Registration failed',
-            status: response.status 
+            status: response.status,
           };
         }
-        throw new Error(data.message || data.error || `Server error: ${response.status}`);
+        throw new Error(
+          data.message || data.error || `Server error: ${response.status}`,
+        );
       }
 
-      return { 
-        success: data?.success ?? true, 
+      return {
+        success: data?.success ?? true,
         message: data?.message || 'Registration successful',
         user: data?.user,
         accessToken: data?.accessToken,
         refreshToken: data?.refreshToken,
         status: response.status,
       };
-
     } catch (error: any) {
       clearTimeout(timeoutId);
 
       const isTimeout = error.name === 'AbortError';
-      const errorMessage = isTimeout 
-        ? 'Registration timed out. Check your connection.' 
-        : (error.message || 'Network error during registration.');
+      const errorMessage = isTimeout
+        ? 'Registration timed out. Check your connection.'
+        : error.message || 'Network error during registration.';
 
       if (attempt >= maxRetries) {
-        return { 
-          success: false, 
-          message: errorMessage 
+        return {
+          success: false,
+          message: errorMessage,
         };
       }
       const backoffDelay = Math.pow(2, attempt - 1) * 1000;
-      console.warn(`Registration attempt ${attempt} failed (${errorMessage}). Retrying in ${backoffDelay}ms...`);
-      await new Promise((resolve) => setTimeout(resolve, backoffDelay));
+      console.warn(
+        `Registration attempt ${attempt} failed (${errorMessage}). Retrying in ${backoffDelay}ms...`,
+      );
+      await new Promise(resolve => setTimeout(resolve, backoffDelay));
     }
   }
 
-  return { 
-    success: false, 
-    message: 'Network error during registration. Please check your connection.' 
+  return {
+    success: false,
+    message: 'Network error during registration. Please check your connection.',
   };
 };
 export const verifySignupStudent = async (
-  schoolId: string, 
-  matric: string, 
-  signal?: AbortSignal
+  schoolId: string,
+  matric: string,
+  signal?: AbortSignal,
 ) => {
   const TIMEOUT_MS = await getAdaptiveTimeout();
   const controller = new AbortController();
-  
+
   if (signal) {
     signal.addEventListener('abort', () => controller.abort());
   }
@@ -572,28 +621,32 @@ export const verifySignupStudent = async (
   try {
     const response = await fetch(`${baseUrl}verifyStudent/verify`, {
       method: 'POST',
-      headers: { 
+      headers: {
         'Content-Type': 'application/json',
         'Idempotency-Key': idempotencyKey,
       },
       body: JSON.stringify({
-        school_id: schoolId, 
+        school_id: schoolId,
         matriculation_number: matric,
       }),
-      signal: controller.signal, 
+      signal: controller.signal,
     });
 
     clearTimeout(timeoutId);
     const data = await response.json();
 
     if (!response.ok) {
-      return { success: false, message: data.message || 'Student not found', status: response.status };
+      return {
+        success: false,
+        message: data.message || 'Student not found',
+        status: response.status,
+      };
     }
 
     return {
       success: true,
       verified: data.isVerified,
-      data, 
+      data,
       message: 'Student verified',
       status: response.status,
     };
@@ -601,16 +654,23 @@ export const verifySignupStudent = async (
     clearTimeout(timeoutId);
 
     if (error.name === 'AbortError') {
-      return { success: false, aborted: true, message: 'Student verification request timed out.' };
+      return {
+        success: false,
+        aborted: true,
+        message: 'Student verification request timed out.',
+      };
     }
 
-    return { success: false, message: 'Network error during student verification.' };
+    return {
+      success: false,
+      message: 'Network error during student verification.',
+    };
   }
 };
 export const verifySignupInstructor = async (
-  institution: string, 
-  staffId: string, 
-  signal?: AbortSignal
+  institution: string,
+  staffId: string,
+  signal?: AbortSignal,
 ) => {
   const TIMEOUT_MS = await getAdaptiveTimeout();
   const controller = new AbortController();
@@ -624,7 +684,7 @@ export const verifySignupInstructor = async (
   try {
     const response = await fetch(`${baseUrl}verifyInstructor/verify-lecturer`, {
       method: 'POST',
-      headers: { 
+      headers: {
         'Content-Type': 'application/json',
         'Idempotency-Key': idempotencyKey,
       },
@@ -639,7 +699,11 @@ export const verifySignupInstructor = async (
     const data = await response.json();
 
     if (!response.ok) {
-      return { success: false, message: data.message || 'Instructor not found', status: response.status };
+      return {
+        success: false,
+        message: data.message || 'Instructor not found',
+        status: response.status,
+      };
     }
 
     return {
@@ -653,10 +717,17 @@ export const verifySignupInstructor = async (
     clearTimeout(timeoutId);
 
     if (error.name === 'AbortError') {
-      return { success: false, aborted: true, message: 'Instructor verification request timed out.' };
+      return {
+        success: false,
+        aborted: true,
+        message: 'Instructor verification request timed out.',
+      };
     }
 
-    return { success: false, message: 'Network error during instructor verification.' };
+    return {
+      success: false,
+      message: 'Network error during instructor verification.',
+    };
   }
 };
 export const signupValidateInstitution = async (institution: string) => {
@@ -668,7 +739,7 @@ export const signupValidateInstitution = async (institution: string) => {
   try {
     const response = await fetch(`${baseUrl}users/institutions/validate`, {
       method: 'POST',
-      headers: { 
+      headers: {
         'Content-Type': 'application/json',
         'Idempotency-Key': idempotencyKey,
       },
@@ -680,10 +751,10 @@ export const signupValidateInstitution = async (institution: string) => {
     const data = await response.json();
 
     if (!response.ok) {
-      return { 
-        success: false, 
+      return {
+        success: false,
         message: data?.message || 'Failed to validate institution',
-        status: response.status 
+        status: response.status,
       };
     }
 
@@ -699,19 +770,23 @@ export const signupValidateInstitution = async (institution: string) => {
     clearTimeout(timeoutId);
 
     if (error.name === 'AbortError') {
-      return { success: false, aborted: true, message: 'Validation request timed out.' };
+      return {
+        success: false,
+        aborted: true,
+        message: 'Validation request timed out.',
+      };
     }
 
-    return { 
-      success: false, 
-      message: 'Network error during institution validation' 
+    return {
+      success: false,
+      message: 'Network error during institution validation',
     };
   }
 };
 export const changePassword = async (
-  email: string, 
-  password: string, 
-  confirmPassword: string, 
+  email: string,
+  password: string,
+  confirmPassword: string,
 ) => {
   const TIMEOUT_MS = await getAdaptiveTimeout();
   const controller = new AbortController();
@@ -721,7 +796,7 @@ export const changePassword = async (
   try {
     const response = await fetch(`${baseUrl}users/changePassword`, {
       method: 'POST',
-      headers: { 
+      headers: {
         'Content-Type': 'application/json',
         'Idempotency-Key': idempotencyKey,
       },
@@ -733,10 +808,10 @@ export const changePassword = async (
     const data = await response.json();
 
     if (!response.ok) {
-      return { 
-        success: false, 
+      return {
+        success: false,
         message: data?.message || 'Failed to update password',
-        status: response.status 
+        status: response.status,
       };
     }
 
@@ -749,12 +824,16 @@ export const changePassword = async (
     clearTimeout(timeoutId);
 
     if (error.name === 'AbortError') {
-      return { success: false, aborted: true, message: 'Password update request timed out.' };
+      return {
+        success: false,
+        aborted: true,
+        message: 'Password update request timed out.',
+      };
     }
 
-    return { 
-      success: false, 
-      message: 'Network error during password update.' 
+    return {
+      success: false,
+      message: 'Network error during password update.',
     };
   }
 };
@@ -767,7 +846,7 @@ export const handleForgotPassword = async (email: string) => {
   try {
     const response = await fetch(`${baseUrl}users/forgotPassword`, {
       method: 'POST',
-      headers: { 
+      headers: {
         'Content-Type': 'application/json',
         'Idempotency-Key': idempotencyKey,
       },
@@ -779,18 +858,18 @@ export const handleForgotPassword = async (email: string) => {
     const data = await response.json();
 
     if (!response.ok) {
-      return { 
-        success: false, 
+      return {
+        success: false,
         message: data?.message || 'Failed to send reset code',
-        status: response.status 
+        status: response.status,
       };
     }
 
-    return { 
-      success: true, 
+    return {
+      success: true,
       status: response.status,
-      message: data?.message || 'Verification code sent, check your email', 
-      email: data.email
+      message: data?.message || 'Verification code sent, check your email',
+      email: data.email,
     };
   } catch (error: any) {
     clearTimeout(timeoutId);
@@ -820,44 +899,45 @@ export const loginUser = async (credentials: any, maxRetries = 3) => {
     try {
       const response = await fetch(`${baseUrl}users/login`, {
         method: 'POST',
-        headers: { 
+        headers: {
           'Content-Type': 'application/json',
-          'Idempotency-Key': idempotencyKey, 
+          'Idempotency-Key': idempotencyKey,
         },
         body: JSON.stringify({
-          credentials: credentials
+          credentials: credentials,
         }),
-        signal: controller.signal, 
+        signal: controller.signal,
       });
 
-      clearTimeout(timeoutId); 
+      clearTimeout(timeoutId);
       const data = await response.json();
       if (!response.ok) {
         if (response.status >= 400 && response.status < 500) {
-          return { 
-            success: false, 
-            message: data.error || data.message || 'Login failed', 
-            status: response.status 
+          return {
+            success: false,
+            message: data.error || data.message || 'Login failed',
+            status: response.status,
           };
         }
-        throw new Error(data.error || data.message || `Server error: ${response.status}`);
+        throw new Error(
+          data.error || data.message || `Server error: ${response.status}`,
+        );
       }
       return {
         success: true,
-        accessToken: data.accessToken, 
+        accessToken: data.accessToken,
         refreshToken: data.refreshToken,
         user: data.user,
         message: data.message || 'Login successful',
         status: response.status,
       };
-
     } catch (error: any) {
       clearTimeout(timeoutId);
 
       const isTimeout = error.name === 'AbortError';
-      const errorMessage = isTimeout 
-        ? 'Request timed out. Check your connection.' 
-        : (error.message || 'Network error.');
+      const errorMessage = isTimeout
+        ? 'Request timed out. Check your connection.'
+        : error.message || 'Network error.';
       console.error(
         `iCampus login request failed at ${baseUrl}users/login:`,
         error,
@@ -870,8 +950,10 @@ export const loginUser = async (credentials: any, maxRetries = 3) => {
         };
       }
       const backoffDelay = Math.pow(2, attempt - 1) * 1000;
-      console.warn(`Login attempt ${attempt} failed (${errorMessage}). Retrying in ${backoffDelay}ms...`);
-      await new Promise((resolve) => setTimeout(resolve, backoffDelay));
+      console.warn(
+        `Login attempt ${attempt} failed (${errorMessage}). Retrying in ${backoffDelay}ms...`,
+      );
+      await new Promise(resolve => setTimeout(resolve, backoffDelay));
     }
   }
 
@@ -906,7 +988,7 @@ export const refreshAccessToken = async (refreshToken: string) => {
         success: true,
         accessToken: data.accessToken,
         refreshToken: data.refreshToken,
-        user: data.user
+        user: data.user,
       };
     } else {
       // 401/403 = the session itself was rejected; anything else is transient.
@@ -923,8 +1005,8 @@ export const refreshAccessToken = async (refreshToken: string) => {
   }
 };
 export const verifyCurrentPassword = async (
-  password: string, 
-  signal?: AbortSignal
+  password: string,
+  signal?: AbortSignal,
 ) => {
   const TIMEOUT_MS = await getAdaptiveTimeout();
   const controller = new AbortController();
@@ -949,29 +1031,35 @@ export const verifyCurrentPassword = async (
     const result = await response.json();
 
     if (!response.ok || !result.success) {
-      return { 
-        success: false, 
-        message: result?.message || 'Incorrect current password' 
+      return {
+        success: false,
+        message: result?.message || 'Incorrect current password',
       };
     }
 
-    return { 
-      success: true, 
-      message: result?.message || 'Password verified' 
+    return {
+      success: true,
+      message: result?.message || 'Password verified',
     };
   } catch (error: any) {
     clearTimeout(timeoutId);
 
     if (error.name === 'AbortError') {
-      return { success: false, message: 'Password verification request timed out.' };
+      return {
+        success: false,
+        message: 'Password verification request timed out.',
+      };
     }
 
-    return { success: false, message: error?.message || "Network error. Try again." };
+    return {
+      success: false,
+      message: error?.message || 'Network error. Try again.',
+    };
   }
 };
 export const handleSendWhatsAppCode = async (
   formattedNumber: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<{ success: boolean; message: string; data?: any }> => {
   const TIMEOUT_MS = await getAdaptiveTimeout();
   const controller = new AbortController();
@@ -988,9 +1076,9 @@ export const handleSendWhatsAppCode = async (
       headers: {
         'Idempotency-Key': idempotencyKey,
       },
-      body: JSON.stringify({ 
-        phoneNumber: formattedNumber, 
-        channel: 'whatsapp' 
+      body: JSON.stringify({
+        phoneNumber: formattedNumber,
+        channel: 'whatsapp',
       }),
       signal: controller.signal,
     });
@@ -999,7 +1087,8 @@ export const handleSendWhatsAppCode = async (
     const data = await response.json();
 
     if (!response.ok || !data.success) {
-      const errorMessage = data?.message || 'WhatsApp verification failed, please retry.';
+      const errorMessage =
+        data?.message || 'WhatsApp verification failed, please retry.';
       return {
         success: false,
         message: errorMessage,
@@ -1015,10 +1104,13 @@ export const handleSendWhatsAppCode = async (
     clearTimeout(timeoutId);
 
     if (error.name === 'AbortError') {
-      return { success: false, message: 'Request timed out. Check your connection.' };
+      return {
+        success: false,
+        message: 'Request timed out. Check your connection.',
+      };
     }
 
-    console.error("WhatsApp Send Error:", error);
+    console.error('WhatsApp Send Error:', error);
     Toast.show({ type: 'error', text2: 'Check your internet connection' });
     return {
       success: false,
@@ -1027,9 +1119,9 @@ export const handleSendWhatsAppCode = async (
   }
 };
 export const verifyPhoneOTPAPI = async (
-  phoneNumber: string, 
-  code: string, 
-  signal?: AbortSignal
+  phoneNumber: string,
+  code: string,
+  signal?: AbortSignal,
 ) => {
   const TIMEOUT_MS = await getAdaptiveTimeout();
   const controller = new AbortController();
@@ -1046,9 +1138,9 @@ export const verifyPhoneOTPAPI = async (
       headers: {
         'Idempotency-Key': idempotencyKey,
       },
-      body: JSON.stringify({ 
-        phoneNumber, 
-        codeInput: code 
+      body: JSON.stringify({
+        phoneNumber,
+        codeInput: code,
       }),
       signal: controller.signal,
     });
@@ -1075,7 +1167,10 @@ export const verifyPhoneOTPAPI = async (
       return { success: false, message: 'OTP verification request timed out.' };
     }
 
-    return { success: false, message: error?.message || 'Connection to server failed' };
+    return {
+      success: false,
+      message: error?.message || 'Connection to server failed',
+    };
   }
 };
 export const addCommentAPI = async (
@@ -1083,63 +1178,111 @@ export const addCommentAPI = async (
   input: {
     text?: string;
     type?: 'text' | 'gif' | 'sticker';
-    media?: { url: string; previewUrl?: string; width?: number | null; height?: number | null } | null;
+    media?: {
+      url: string;
+      previewUrl?: string;
+      width?: number | null;
+      height?: number | null;
+    } | null;
     parentId?: string | null;
   },
-): Promise<{ success: boolean; comment?: PostComment; commentsCount?: number; message?: string }> => {
+): Promise<{
+  success: boolean;
+  comment?: PostComment;
+  commentsCount?: number;
+  message?: string;
+}> => {
   const TIMEOUT_MS = await getAdaptiveTimeout();
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-    const response = await fetchWithAuth(`${cleanBaseUrl}/posts/${postId}/comment`, {
-      method: 'POST',
-      headers: { 'Idempotency-Key': uuidv4() },
-      body: JSON.stringify({
-        type: input.type || 'text',
-        text: input.text || '',
-        media: input.media || null,
-        parentId: input.parentId || null,
-      }),
-      signal: controller.signal,
-    });
+    const response = await fetchWithAuth(
+      `${cleanBaseUrl}/posts/${postId}/comment`,
+      {
+        method: 'POST',
+        headers: { 'Idempotency-Key': uuidv4() },
+        body: JSON.stringify({
+          type: input.type || 'text',
+          text: input.text || '',
+          media: input.media || null,
+          parentId: input.parentId || null,
+        }),
+        signal: controller.signal,
+      },
+    );
     clearTimeout(timeoutId);
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.success === false) {
-      return { success: false, message: data?.message || 'Failed to add comment' };
+      return {
+        success: false,
+        message: data?.message || 'Failed to add comment',
+      };
     }
-    return { success: true, comment: data.comment, commentsCount: data.commentsCount };
+    return {
+      success: true,
+      comment: data.comment,
+      commentsCount: data.commentsCount,
+    };
   } catch (error: any) {
     clearTimeout(timeoutId);
-    console.error("addCommentAPI Error:", error);
-    return { success: false, message: error.name === 'AbortError' ? 'Request timed out' : 'Connection to server failed' };
+    console.error('addCommentAPI Error:', error);
+    return {
+      success: false,
+      message:
+        error.name === 'AbortError'
+          ? 'Request timed out'
+          : 'Connection to server failed',
+    };
   }
 };
 export const toggleLikeAPI = async (
   postId: string,
-): Promise<{ success: boolean; liked?: boolean; likes?: string[]; message?: string }> => {
+): Promise<{
+  success: boolean;
+  liked?: boolean;
+  likes?: string[];
+  message?: string;
+}> => {
   const TIMEOUT_MS = await getAdaptiveTimeout();
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-    const response = await fetchWithAuth(`${cleanBaseUrl}/posts/${postId}/like`, {
-      method: 'POST',
-      headers: { 'Idempotency-Key': uuidv4() },
-      signal: controller.signal,
-    });
+    const response = await fetchWithAuth(
+      `${cleanBaseUrl}/posts/${postId}/like`,
+      {
+        method: 'POST',
+        headers: { 'Idempotency-Key': uuidv4() },
+        signal: controller.signal,
+      },
+    );
     clearTimeout(timeoutId);
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.success === false) {
-      return { success: false, message: data?.message || 'Failed to sync like' };
+      return {
+        success: false,
+        message: data?.message || 'Failed to sync like',
+      };
     }
-    return { success: true, liked: data.liked, likes: data.likes, message: data.message };
+    return {
+      success: true,
+      liked: data.liked,
+      likes: data.likes,
+      message: data.message,
+    };
   } catch (error: any) {
     clearTimeout(timeoutId);
-    console.error("toggleLikeAPI Error:", error);
-    return { success: false, message: error.name === 'AbortError' ? 'Request timed out' : 'Connection to server failed' };
+    console.error('toggleLikeAPI Error:', error);
+    return {
+      success: false,
+      message:
+        error.name === 'AbortError'
+          ? 'Request timed out'
+          : 'Connection to server failed',
+    };
   }
 };
 export const createRepostAPI = async (
@@ -1177,14 +1320,25 @@ export const createRepostAPI = async (
     };
   } catch (error: any) {
     clearTimeout(timeoutId);
-    console.error("createRepostAPI Error:", error);
-    return { success: false, message: error.name === 'AbortError' ? 'Request timed out' : 'Connection to server failed' };
+    console.error('createRepostAPI Error:', error);
+    return {
+      success: false,
+      message:
+        error.name === 'AbortError'
+          ? 'Request timed out'
+          : 'Connection to server failed',
+    };
   }
 };
 export const toggleCommentLikeAPI = async (
   postId: string,
   commentId: string,
-): Promise<{ success: boolean; isLiked?: boolean; likes?: string[]; message?: string }> => {
+): Promise<{
+  success: boolean;
+  isLiked?: boolean;
+  likes?: string[];
+  message?: string;
+}> => {
   const TIMEOUT_MS = await getAdaptiveTimeout();
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -1203,16 +1357,28 @@ export const toggleCommentLikeAPI = async (
     clearTimeout(timeoutId);
     const data = await response.json().catch(() => ({}));
     if (!response.ok || data.success === false) {
-      return { success: false, message: data?.message || 'Failed to like comment' };
+      return {
+        success: false,
+        message: data?.message || 'Failed to like comment',
+      };
     }
     return { success: true, isLiked: data.isLiked, likes: data.likes };
   } catch (error: any) {
     clearTimeout(timeoutId);
-    console.error("toggleCommentLikeAPI Error:", error);
-    return { success: false, message: error.name === 'AbortError' ? 'Request timed out' : 'Connection to server failed' };
+    console.error('toggleCommentLikeAPI Error:', error);
+    return {
+      success: false,
+      message:
+        error.name === 'AbortError'
+          ? 'Request timed out'
+          : 'Connection to server failed',
+    };
   }
 };
-export const completeOrderDelivery = async (orderId: string, maxRetries = 3) => {
+export const completeOrderDelivery = async (
+  orderId: string,
+  maxRetries = 3,
+) => {
   const idempotencyKey = uuidv4();
   let attempt = 0;
   const TIMEOUT_MS = await getAdaptiveTimeout();
@@ -1224,14 +1390,17 @@ export const completeOrderDelivery = async (orderId: string, maxRetries = 3) => 
     const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
     try {
-      const response = await fetchWithAuth(`${cleanBaseUrl}/store/orders/complete-delivery`, {
-        method: 'POST',
-        headers: {
-          'Idempotency-Key': idempotencyKey,
+      const response = await fetchWithAuth(
+        `${cleanBaseUrl}/store/orders/complete-delivery`,
+        {
+          method: 'POST',
+          headers: {
+            'Idempotency-Key': idempotencyKey,
+          },
+          body: JSON.stringify({ orderId }),
+          signal: controller.signal,
         },
-        body: JSON.stringify({ orderId }),
-        signal: controller.signal,
-      });
+      );
 
       clearTimeout(timeoutId);
       const data = await response.json();
@@ -1243,9 +1412,9 @@ export const completeOrderDelivery = async (orderId: string, maxRetries = 3) => 
             text1: 'Verification Failed',
             text2: data?.message || 'Verification failed. Please try again.',
           });
-          return { 
-            success: false, 
-            message: data?.message || 'Verification failed. Please try again.' 
+          return {
+            success: false,
+            message: data?.message || 'Verification failed. Please try again.',
           };
         }
         throw new Error(data?.message || `Server error: ${response.status}`);
@@ -1257,20 +1426,21 @@ export const completeOrderDelivery = async (orderId: string, maxRetries = 3) => 
         text2: data.message || 'Transaction completed successfully!',
       });
 
-      return { 
-        success: true, 
+      return {
+        success: true,
         message: data.message || 'Transaction completed successfully!',
         orderId: data.orderId,
         settlementAmount: data.settlementAmount,
         role: data.role,
-        productName: data.productName
+        productName: data.productName,
       };
-
     } catch (error: any) {
       clearTimeout(timeoutId);
 
       const isTimeout = error.name === 'AbortError';
-      const errorMessage = isTimeout ? 'Request timed out.' : (error.message || 'Network error occurred.');
+      const errorMessage = isTimeout
+        ? 'Request timed out.'
+        : error.message || 'Network error occurred.';
 
       if (attempt >= maxRetries) {
         Toast.show({
@@ -1282,8 +1452,10 @@ export const completeOrderDelivery = async (orderId: string, maxRetries = 3) => 
       }
 
       const backoffDelay = Math.pow(2, attempt - 1) * 1000;
-      console.warn(`Delivery completion attempt ${attempt} failed. Retrying in ${backoffDelay}ms...`);
-      await new Promise((resolve) => setTimeout(resolve, backoffDelay));
+      console.warn(
+        `Delivery completion attempt ${attempt} failed. Retrying in ${backoffDelay}ms...`,
+      );
+      await new Promise(resolve => setTimeout(resolve, backoffDelay));
     }
   }
 
@@ -1292,7 +1464,7 @@ export const completeOrderDelivery = async (orderId: string, maxRetries = 3) => 
 export const cancelOrderAPI = async (
   orderId: string,
   reason: string,
-  maxRetries = 3
+  maxRetries = 3,
 ) => {
   const idempotencyKey = uuidv4();
   let attempt = 0;
@@ -1343,12 +1515,13 @@ export const cancelOrderAPI = async (
         success: true,
         message: result.message,
       };
-
     } catch (error: any) {
       clearTimeout(timeoutId);
 
       const isTimeout = error.name === 'AbortError';
-      const errorMessage = isTimeout ? 'Request timed out.' : (error.message || 'Network error.');
+      const errorMessage = isTimeout
+        ? 'Request timed out.'
+        : error.message || 'Network error.';
 
       if (attempt >= maxRetries) {
         Toast.show({
@@ -1360,8 +1533,10 @@ export const cancelOrderAPI = async (
       }
 
       const backoffDelay = Math.pow(2, attempt - 1) * 1000;
-      console.warn(`Cancel order attempt ${attempt} failed. Retrying in ${backoffDelay}ms...`);
-      await new Promise((resolve) => setTimeout(resolve, backoffDelay));
+      console.warn(
+        `Cancel order attempt ${attempt} failed. Retrying in ${backoffDelay}ms...`,
+      );
+      await new Promise(resolve => setTimeout(resolve, backoffDelay));
     }
   }
 
@@ -1448,7 +1623,9 @@ export const saveProductApiCall = async (
     try {
       result = raw ? JSON.parse(raw) : {};
     } catch {
-      result = { message: `The server sent an unexpected response (${status}).` };
+      result = {
+        message: `The server sent an unexpected response (${status}).`,
+      };
     }
     if (status < 200 || status >= 300) {
       return {
@@ -1462,17 +1639,17 @@ export const saveProductApiCall = async (
     }
     return result;
   } catch (error: any) {
-    console.error("saveProductApiCall Error:", error);
-    return { 
-      success: false, 
-      message: error.message || 'Network error occurred while saving product' 
+    console.error('saveProductApiCall Error:', error);
+    return {
+      success: false,
+      message: error.message || 'Network error occurred while saving product',
     };
   }
 };
 export const submitReviewApi = async (
-  reviewPayload: any, 
-  authToken: string, 
-  signal?: AbortSignal
+  reviewPayload: any,
+  authToken: string,
+  signal?: AbortSignal,
 ) => {
   const TIMEOUT_MS = await getAdaptiveTimeout();
   const controller = new AbortController();
@@ -1485,23 +1662,26 @@ export const submitReviewApi = async (
   const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
 
   try {
-    const response = await fetchWithAuth(`${cleanBaseUrl}/users/reviews/create`, {
-      method: 'POST',
-      headers: {
-        'Accept': 'application/json',
-        'Idempotency-Key': idempotencyKey,
+    const response = await fetchWithAuth(
+      `${cleanBaseUrl}/users/reviews/create`,
+      {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Idempotency-Key': idempotencyKey,
+        },
+        body: JSON.stringify({
+          targetId: reviewPayload.targetId,
+          targetType: reviewPayload.targetType,
+          orderId: reviewPayload.orderId || null,
+          rating: reviewPayload.rating,
+          comment: reviewPayload.comment,
+          attributes: reviewPayload.attributes,
+          mediaUrls: reviewPayload.mediaUrls,
+        }),
+        signal: controller.signal,
       },
-      body: JSON.stringify({
-        targetId: reviewPayload.targetId,
-        targetType: reviewPayload.targetType,
-        orderId: reviewPayload.orderId || null,
-        rating: reviewPayload.rating,
-        comment: reviewPayload.comment,
-        attributes: reviewPayload.attributes,
-        mediaUrls: reviewPayload.mediaUrls,
-      }),
-      signal: controller.signal,
-    });
+    );
 
     clearTimeout(timeoutId);
     const result = await response.json().catch(() => null);
@@ -1530,7 +1710,11 @@ export const submitReviewApi = async (
     clearTimeout(timeoutId);
 
     if (error.name === 'AbortError') {
-      return { success: false, aborted: true, message: 'This is taking too long. Please try again.' };
+      return {
+        success: false,
+        aborted: true,
+        message: 'This is taking too long. Please try again.',
+      };
     }
 
     console.error('Error invoking submitReviewApi:', error);
@@ -1543,18 +1727,21 @@ export const submitReviewApi = async (
 export const submitOrUpdatePostService = async (
   postData: any,
   isEditMode: boolean,
-  postId?: string
-): Promise<ServiceResponse> => { 
+  postId?: string,
+): Promise<ServiceResponse> => {
   const TIMEOUT_MS = await getAdaptiveTimeout();
   const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-  const endpoint = isEditMode 
-    ? `${cleanBaseUrl}/posts/${postId}/update` 
+  const endpoint = isEditMode
+    ? `${cleanBaseUrl}/posts/${postId}/update`
     : `${cleanBaseUrl}/posts/create`;
   const method = isEditMode ? 'PUT' : 'POST';
 
   try {
     if (isEditMode && !postId) {
-      Toast.show({ type: 'error', text2: 'Missing crucial parameter for update operation' });
+      Toast.show({
+        type: 'error',
+        text2: 'Missing crucial parameter for update operation',
+      });
       return {
         success: false,
         message: 'Missing crucial parameter for update operation',
@@ -1577,38 +1764,46 @@ export const submitOrUpdatePostService = async (
     const result = await response.json();
 
     if (!response.ok || !result.success) {
-      const errMsg = result.message || (isEditMode ? 'Failed to edit post' : 'Failed to create post');
+      const errMsg =
+        result.message ||
+        (isEditMode ? 'Failed to edit post' : 'Failed to create post');
       Toast.show({ type: 'error', text2: errMsg });
       return { success: false, message: errMsg };
     }
 
-    const successMsg = result.message || (isEditMode ? 'Post edit successful' : 'Post creation successful');
+    const successMsg =
+      result.message ||
+      (isEditMode ? 'Post edit successful' : 'Post creation successful');
     Toast.show({ type: 'success', text2: successMsg });
     return {
       success: true,
       message: successMsg,
-      data: result.data
+      data: result.data,
     };
-
   } catch (error: any) {
-    const serverMessage = error.name === 'AbortError' 
-      ? 'Request timed out. Please try again.' 
-      : error.message || 'Network transaction failed';
-      
+    const serverMessage =
+      error.name === 'AbortError'
+        ? 'Request timed out. Please try again.'
+        : error.message || 'Network transaction failed';
+
     Toast.show({
       type: 'error',
-      text2: serverMessage
+      text2: serverMessage,
     });
     return {
       success: false,
-      message: serverMessage
+      message: serverMessage,
     };
   }
 };
 export const toggleFollowUser = async (
   targetFollowingId: string,
-  signal?: AbortSignal
-): Promise<{ success: boolean; action?: 'followed' | 'unfollowed'; message?: string }> => {
+  signal?: AbortSignal,
+): Promise<{
+  success: boolean;
+  action?: 'followed' | 'unfollowed';
+  message?: string;
+}> => {
   const TIMEOUT_MS = await getAdaptiveTimeout();
   const controller = new AbortController();
 
@@ -1620,14 +1815,17 @@ export const toggleFollowUser = async (
   const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
 
   try {
-    const response = await fetchWithAuth(`${cleanBaseUrl}/users/follow/toggle`, {
-      method: 'POST',
-      headers: {
-        'Idempotency-Key': idempotencyKey,
+    const response = await fetchWithAuth(
+      `${cleanBaseUrl}/users/follow/toggle`,
+      {
+        method: 'POST',
+        headers: {
+          'Idempotency-Key': idempotencyKey,
+        },
+        body: JSON.stringify({ followingId: targetFollowingId }),
+        signal: controller.signal,
       },
-      body: JSON.stringify({ followingId: targetFollowingId }),
-      signal: controller.signal,
-    });
+    );
 
     clearTimeout(timeoutId);
     const result = await response.json();
@@ -1651,18 +1849,21 @@ export const toggleFollowUser = async (
 };
 export const submitLectureException = async (
   newException: Partial<CourseException>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<SubmitExceptionResponse> => {
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-    const response = await fetchWithAuth(`${cleanBaseUrl}/users/student/class/exceptions/submit`, {
-      method: 'POST',
-      headers: {
-        'X-Idempotency-Key': uuidv4(),
+    const response = await fetchWithAuth(
+      `${cleanBaseUrl}/users/student/class/exceptions/submit`,
+      {
+        method: 'POST',
+        headers: {
+          'X-Idempotency-Key': uuidv4(),
+        },
+        body: JSON.stringify(newException),
+        signal,
       },
-      body: JSON.stringify(newException),
-      signal,
-    });
+    );
 
     const result = await response.json();
     if (!response.ok) {
@@ -1675,26 +1876,30 @@ export const submitLectureException = async (
       success: true,
       exception: result.exception,
     };
-
   } catch (error: any) {
-    if (error.name === 'AbortError') return { success: false, message: 'Request cancelled.' };
+    if (error.name === 'AbortError')
+      return { success: false, message: 'Request cancelled.' };
     console.error('Submit Student Exception Utility Error:', error);
-    return { 
-      success: false, 
-      message: error instanceof Error ? error.message : 'An unknown network error occurred.' 
+    return {
+      success: false,
+      message:
+        error instanceof Error
+          ? error.message
+          : 'An unknown network error occurred.',
     };
   }
 };
 export const createLectureSchedule = async (
   courseId: string,
   lectureData: CreateLecturePayload,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<ScheduleLectureResponse> => {
   try {
     const finalPayload = {
       ...lectureData,
       courseId: courseId,
-      location: lectureData.lectureType === 'Online' ? '' : lectureData.location,
+      location:
+        lectureData.lectureType === 'Online' ? '' : lectureData.location,
     };
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
     const response = await fetchWithAuth(
@@ -1706,7 +1911,7 @@ export const createLectureSchedule = async (
         },
         body: JSON.stringify(finalPayload),
         signal,
-      }
+      },
     );
     const data = await response.json();
     if (!response.ok) {
@@ -1722,8 +1927,9 @@ export const createLectureSchedule = async (
       lecture: data.lecture,
     };
   } catch (error: any) {
-    if (error.name === 'AbortError') return { success: false, error: 'Request cancelled.' };
-    console.error("Schedule Lecture Utility Error:", error);
+    if (error.name === 'AbortError')
+      return { success: false, error: 'Request cancelled.' };
+    console.error('Schedule Lecture Utility Error:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown network error',
@@ -1733,7 +1939,7 @@ export const createLectureSchedule = async (
 export const saveCourseAssessment = async (
   courseId: string,
   testData: CreateTestPayload,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<SaveAssessmentResponse> => {
   try {
     const finalPayload = {
@@ -1742,7 +1948,7 @@ export const saveCourseAssessment = async (
       duration: Number(testData.duration),
       totalMarks: Number(testData.totalMarks),
       questions: testData.questions.map(q => ({
-        ...q
+        ...q,
       })),
     };
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
@@ -1755,7 +1961,7 @@ export const saveCourseAssessment = async (
         },
         body: JSON.stringify(finalPayload),
         signal,
-      }
+      },
     );
     const result = await response.json();
     if (!response.ok) {
@@ -1770,8 +1976,9 @@ export const saveCourseAssessment = async (
       data: result.data,
     };
   } catch (error: any) {
-    if (error.name === 'AbortError') return { success: false, error: 'Request cancelled.' };
-    console.error("Save Assessment Utility Error:", error);
+    if (error.name === 'AbortError')
+      return { success: false, error: 'Request cancelled.' };
+    console.error('Save Assessment Utility Error:', error);
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown network error',
@@ -1782,29 +1989,34 @@ export const downloadAttendanceReport = async (
   lectureId: string,
   courseTitle: string,
   exceptions: any[],
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<DownloadReportResponse> => {
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-    const response = await fetchWithAuth(`${cleanBaseUrl}/users/lecturers/class/lectures/${lectureId}/report`, {
-      method: 'POST',
-      headers: {
-        'X-Idempotency-Key': uuidv4(),
+    const response = await fetchWithAuth(
+      `${cleanBaseUrl}/users/lecturers/class/lectures/${lectureId}/report`,
+      {
+        method: 'POST',
+        headers: {
+          'X-Idempotency-Key': uuidv4(),
+        },
+        body: JSON.stringify({ exceptions }),
+        signal,
       },
-      body: JSON.stringify({ exceptions }),
-      signal,
-    });
+    );
     const result = await response.json();
     if (!response.ok) {
       return {
         success: false,
-        error: result.message || 'Server failed to compile the attendance sheet.',
+        error:
+          result.message || 'Server failed to compile the attendance sheet.',
       };
     }
     if (!result.pdfUrl) {
       return {
         success: false,
-        error: 'Report compiled, but no downloadable document link was returned.',
+        error:
+          'Report compiled, but no downloadable document link was returned.',
       };
     }
     const { fs } = ReactNativeBlobUtil;
@@ -1812,7 +2024,7 @@ export const downloadAttendanceReport = async (
     const cleanCourseCode = (courseTitle || 'Course').replace(/\s+/g, '_');
     const filename = `Attendance_${cleanCourseCode}_${dateStr}.pdf`;
     const localDestPath = `${fs.dirs.DownloadDir}/${filename}`;
-    
+
     // Note: PDF downloading token authorization is handled securely via download config or fetchWithAuth if needed.
     const token = await AsyncStorage.getItem('accessToken');
     await ReactNativeBlobUtil.config({
@@ -1835,11 +2047,15 @@ export const downloadAttendanceReport = async (
       localPath: localDestPath,
     };
   } catch (error: any) {
-    if (error.name === 'AbortError') return { success: false, error: 'Request cancelled.' };
+    if (error.name === 'AbortError')
+      return { success: false, error: 'Request cancelled.' };
     console.error('Download Attendance Report Utility Error:', error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Unknown network connection failure.',
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Unknown network connection failure.',
     };
   }
 };
@@ -1850,23 +2066,41 @@ export const verifyFacialIdentity = async (
   /** For attendance: binds the returned proof to this lecture. */
   attendance?: { lectureId: string; liveness: 'passed' | 'unavailable' },
 ): Promise<VerifyFaceResponse> => {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 20_000);
+  const verificationSignal = signal
+    ? (() => {
+        const forwardAbort = () => controller.abort();
+        signal.addEventListener('abort', forwardAbort, { once: true });
+        return controller.signal;
+      })()
+    : controller.signal;
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-    const response = await fetchWithAuth(`${cleanBaseUrl}/users/student/class/attendance/verify-student`, {
-      method: 'POST',
-      headers: {
-        'X-Idempotency-Key': uuidv4(),
+    const response = await fetchWithAuth(
+      `${cleanBaseUrl}/users/student/class/attendance/verify-student`,
+      {
+        method: 'POST',
+        headers: {
+          'X-Idempotency-Key': uuidv4(),
+        },
+        body: JSON.stringify({
+          selfieBase64: base64Image,
+          // Ignored by current servers, which use the photo on the student's
+          // record (a client-chosen reference could be spoofed). Kept so
+          // older backends still work during a rollout.
+          targetImageUrl: schoolAvatarUrl,
+          ...(attendance
+            ? {
+                attendance: true,
+                lectureId: String(attendance.lectureId),
+                liveness: attendance.liveness,
+              }
+            : {}),
+        }),
+        signal: verificationSignal,
       },
-      body: JSON.stringify({
-        selfieBase64: base64Image,
-        // Ignored by current servers, which use the photo on the student's
-        // record (a client-chosen reference could be spoofed). Kept so
-        // older backends still work during a rollout.
-        targetImageUrl: schoolAvatarUrl,
-        ...(attendance ? { lectureId: String(attendance.lectureId), liveness: attendance.liveness } : {}),
-      }),
-      signal,
-    });
+    );
 
     let result: any = {};
     try {
@@ -1879,7 +2113,8 @@ export const verifyFacialIdentity = async (
       return {
         verified: false,
         isError: true,
-        message: result.message || `Verification request failed (${response.status}).`,
+        message:
+          result.message || `Verification request failed (${response.status}).`,
       };
     }
     return {
@@ -1888,18 +2123,27 @@ export const verifyFacialIdentity = async (
       similarity: result.similarity,
       // Attention signals (used by test proctoring snapshots).
       faceCount: typeof result.faceCount === 'number' ? result.faceCount : null,
-      lookingAtScreen: typeof result.lookingAtScreen === 'boolean' ? result.lookingAtScreen : null,
+      lookingAtScreen:
+        typeof result.lookingAtScreen === 'boolean'
+          ? result.lookingAtScreen
+          : null,
       suspicious: result.suspicious || null,
-      attendanceProof: typeof result.attendanceProof === 'string' ? result.attendanceProof : null,
+      attendanceProof:
+        typeof result.attendanceProof === 'string'
+          ? result.attendanceProof
+          : null,
     };
   } catch (error: any) {
-    if (error.name === 'AbortError') return { verified: false, isError: true, message: 'Request cancelled.' };
-    console.error("API Utility Network Exception:", error);
+    if (error.name === 'AbortError')
+      return { verified: false, isError: true, message: 'Request cancelled.' };
+    console.error('API Utility Network Exception:', error);
     return {
       verified: false,
       isError: true,
-      message: "Network communication timeout. Is your internet active?",
+      message: 'Network communication timeout. Is your internet active?',
     };
+  } finally {
+    clearTimeout(timeout);
   }
 };
 export const saveCourseMaterial = async (
@@ -1930,7 +2174,8 @@ export const saveCourseMaterial = async (
     if (!response.ok) {
       return {
         success: false,
-        error: result.message || 'Failed to sync material with backend servers.',
+        error:
+          result.message || 'Failed to sync material with backend servers.',
       };
     }
     return {
@@ -1941,33 +2186,44 @@ export const saveCourseMaterial = async (
     if (error.name === 'AbortError') {
       return { success: false, error: 'Request cancelled.' };
     }
-    console.error("Save Material Utility Error:", error);
+    console.error('Save Material Utility Error:', error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Unknown network error occurred',
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Unknown network error occurred',
     };
   }
 };
 export const createCourseContent = async (
   courseId: string,
   topic: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<{ success: boolean; data?: any; error?: string }> => {
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-    const response = await fetchWithAuth(`${cleanBaseUrl}/users/lecturers/class/courses/addCourseContent/${courseId}`, {
-      method: 'POST',
-      headers: {
-        'X-Idempotency-Key': uuidv4(),
+    const response = await fetchWithAuth(
+      `${cleanBaseUrl}/users/lecturers/class/courses/addCourseContent/${courseId}`,
+      {
+        method: 'POST',
+        headers: {
+          'X-Idempotency-Key': uuidv4(),
+        },
+        body: JSON.stringify({ topic }),
+        signal,
       },
-      body: JSON.stringify({ topic }),
-      signal,
-    });
+    );
     const result = await response.json();
-    if (!response.ok) return { success: false, error: result.message || 'Failed to add topic.' };
+    if (!response.ok)
+      return {
+        success: false,
+        error: result.message || 'Failed to add topic.',
+      };
     return { success: true, data: result.updatedContents };
   } catch (error: any) {
-    if (error.name === 'AbortError') return { success: false, error: 'Request cancelled.' };
+    if (error.name === 'AbortError')
+      return { success: false, error: 'Request cancelled.' };
     return { success: false, error: error.message || 'Network error occurred' };
   }
 };
@@ -1990,7 +2246,8 @@ export const extractCourseContentFromImage = async (
     if (!response.ok) {
       return {
         success: false,
-        error: result.message || 'Could not extract course content from this image.',
+        error:
+          result.message || 'Could not extract course content from this image.',
       };
     }
     if (typeof result.content !== 'string' || !result.content.trim()) {
@@ -2028,18 +2285,27 @@ export const createAssignment = async (
 ): Promise<ApiResponse> => {
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-    const response = await fetchWithAuth(`${cleanBaseUrl}/users/lecturers/class/courses/${courseId}/assignments`, {
-      method: 'POST',
-      body: JSON.stringify(assignment),
-    });
+    const response = await fetchWithAuth(
+      `${cleanBaseUrl}/users/lecturers/class/courses/${courseId}/assignments`,
+      {
+        method: 'POST',
+        body: JSON.stringify(assignment),
+      },
+    );
 
     const result = await response.json();
     if (!response.ok) {
-      return { success: false, error: result.message || 'Failed to post assignment.' };
+      return {
+        success: false,
+        error: result.message || 'Failed to post assignment.',
+      };
     }
     return { success: true };
   } catch (error: any) {
-    return { success: false, error: error.message || 'Network error occurred.' };
+    return {
+      success: false,
+      error: error.message || 'Network error occurred.',
+    };
   }
 };
 
@@ -2084,11 +2350,12 @@ export const uploadAssignmentAttachments = async (
       };
     }
     const attachments = Array.isArray(result.attachments)
-      ? result.attachments.filter(
-          (attachment: any) =>
-            typeof attachment?.url === 'string' &&
-            typeof (attachment?.fileName || attachment?.name) === 'string',
-        )
+      ? result.attachments
+          .filter(
+            (attachment: any) =>
+              typeof attachment?.url === 'string' &&
+              typeof (attachment?.fileName || attachment?.name) === 'string',
+          )
           .map((attachment: any) => ({
             url: attachment.url,
             type: (attachment.mimeType || '').startsWith('image/')
@@ -2100,9 +2367,7 @@ export const uploadAssignmentAttachments = async (
           }))
       : result.urls.map((url: string, index: number) => ({
           url,
-          type: /\.(png|jpe?g|webp|gif|heic)$/i.test(url)
-            ? 'image'
-            : 'file',
+          type: /\.(png|jpe?g|webp|gif|heic)$/i.test(url) ? 'image' : 'file',
           fileName: files[index]?.name || `Assignment attachment ${index + 1}`,
         }));
     return { success: true, urls: result.urls, attachments };
@@ -2117,23 +2382,26 @@ export const uploadAssignmentAttachments = async (
 };
 export const submitStudentTest = async (
   payload: any,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<SubmitTestResponse> => {
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-    const response = await fetchWithAuth(`${cleanBaseUrl}/users/student/class/test/submit`, {
-      method: 'POST',
-      headers: {
-        'X-Idempotency-Key': uuidv4(),
+    const response = await fetchWithAuth(
+      `${cleanBaseUrl}/users/student/class/test/submit`,
+      {
+        method: 'POST',
+        headers: {
+          'X-Idempotency-Key': uuidv4(),
+        },
+        body: JSON.stringify(payload),
+        signal,
       },
-      body: JSON.stringify(payload),
-      signal,
-    });
+    );
 
     if (response.status === 401) {
-      return { 
-        success: false, 
-        message: "Session expired. Please log back in." 
+      return {
+        success: false,
+        message: 'Session expired. Please log back in.',
       };
     }
 
@@ -2143,40 +2411,44 @@ export const submitStudentTest = async (
       return {
         success: true,
         message: result.message || 'Test submitted successfully.',
-        data: result
+        data: result,
       };
     } else {
       return {
         success: false,
-        message: result.message || 'Submission failed on server validation.'
+        message: result.message || 'Submission failed on server validation.',
       };
     }
   } catch (error: any) {
-    if (error.name === 'AbortError') return { success: false, message: 'Request cancelled.' };
-    console.error("API Utility Network Exception (submitStudentTest):", error);
+    if (error.name === 'AbortError')
+      return { success: false, message: 'Request cancelled.' };
+    console.error('API Utility Network Exception (submitStudentTest):', error);
     return {
       success: false,
-      message: "Network communication timeout. Is your internet active?",
+      message: 'Network communication timeout. Is your internet active?',
     };
   }
 };
 export const submitOnlineClassAttendanceAPI = async (
   payload: any,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ) => {
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-    const response = await fetchWithAuth(`${cleanBaseUrl}/users/student/class/submit-attendance`, {
-      method: 'POST',
-      headers: {
-        'X-Idempotency-Key': uuidv4(),
+    const response = await fetchWithAuth(
+      `${cleanBaseUrl}/users/student/class/submit-attendance`,
+      {
+        method: 'POST',
+        headers: {
+          'X-Idempotency-Key': uuidv4(),
+        },
+        body: JSON.stringify({
+          ...payload,
+          timestamp: new Date().toISOString(),
+        }),
+        signal,
       },
-      body: JSON.stringify({
-        ...payload,
-        timestamp: new Date().toISOString(), 
-      }),
-      signal,
-    });
+    );
 
     const result = await response.json();
     if (!response.ok) {
@@ -2190,10 +2462,10 @@ export const submitOnlineClassAttendanceAPI = async (
       data: result.data,
       message: result.message || 'Attendance submitted successfully!',
     };
-
   } catch (error: any) {
-    if (error.name === 'AbortError') return { success: false, message: 'Request cancelled.' };
-    console.error("submitAttendanceAPI Error:", error);
+    if (error.name === 'AbortError')
+      return { success: false, message: 'Request cancelled.' };
+    console.error('submitAttendanceAPI Error:', error);
     return {
       success: false,
       message: error.message || 'Server connection failed. Please try again.',
@@ -2203,7 +2475,7 @@ export const submitOnlineClassAttendanceAPI = async (
 export const extractCourseFormAPI = async (
   fileParam: UploadFilePayload,
   onProgress: (percent: number) => void,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ) => {
   const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
   const url = `${cleanBaseUrl}/users/course/extract-course-details-from-uploads`;
@@ -2243,7 +2515,9 @@ export const extractCourseFormAPI = async (
         resolve({ status: xhr.status, data });
       };
       xhr.onerror = () =>
-        reject(new Error('Upload failed. Check your connection and try again.'));
+        reject(
+          new Error('Upload failed. Check your connection and try again.'),
+        );
       xhr.ontimeout = () =>
         reject(new Error('Reading your form took too long. Please try again.'));
 
@@ -2285,24 +2559,28 @@ export const extractCourseFormAPI = async (
 };
 export const createManualCourseAPI = async (
   courseData: ManualCoursePayload,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<ManualCourseResponse> => {
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-    const response = await fetchWithAuth(`${cleanBaseUrl}/users/courses/manual-create`, {
-      method: 'POST',
-      headers: {
-        'X-Idempotency-Key': uuidv4(),
+    const response = await fetchWithAuth(
+      `${cleanBaseUrl}/users/courses/manual-create`,
+      {
+        method: 'POST',
+        headers: {
+          'X-Idempotency-Key': uuidv4(),
+        },
+        body: JSON.stringify(courseData),
+        signal,
       },
-      body: JSON.stringify(courseData),
-      signal,
-    });
+    );
 
     const data = await response.json();
     if (!response.ok) {
       return {
         success: false,
-        message: data?.message || 'Failed to register the course entry manually.',
+        message:
+          data?.message || 'Failed to register the course entry manually.',
       };
     }
     return {
@@ -2311,21 +2589,23 @@ export const createManualCourseAPI = async (
       courseId: data?.courseId,
     };
   } catch (error: any) {
-    if (error.name === 'AbortError') return { success: false, message: 'Request cancelled.' };
+    if (error.name === 'AbortError')
+      return { success: false, message: 'Request cancelled.' };
     console.error('createManualCourseAPI Connection Error:', error);
     return {
       success: false,
-      message: 'Network error encountered. Please check your connection and try again.',
+      message:
+        'Network error encountered. Please check your connection and try again.',
     };
   }
 };
 export const createSupportTicketApi = async (
-  ticketData: { 
-    message: string; 
-    category: string; 
-    summary?: string; 
+  ticketData: {
+    message: string;
+    category: string;
+    summary?: string;
   },
-  maxRetries = 3
+  maxRetries = 3,
 ) => {
   const idempotencyKey = uuidv4();
   let attempt = 0;
@@ -2337,74 +2617,85 @@ export const createSupportTicketApi = async (
     const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
     try {
-      const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
+      const cleanBaseUrl = baseUrl.endsWith('/')
+        ? baseUrl.slice(0, -1)
+        : baseUrl;
 
-      const response = await fetchWithAuth(`${cleanBaseUrl}/support/tickets/create-ticket`, {
-        method: 'POST',
-        headers: { 
-          'Idempotency-Key': idempotencyKey,
+      const response = await fetchWithAuth(
+        `${cleanBaseUrl}/support/tickets/create-ticket`,
+        {
+          method: 'POST',
+          headers: {
+            'Idempotency-Key': idempotencyKey,
+          },
+          body: JSON.stringify(ticketData),
+          signal: controller.signal,
         },
-        body: JSON.stringify(ticketData),
-        signal: controller.signal,
-      });
+      );
 
       clearTimeout(timeoutId);
       const result = await response.json();
 
       if (!response.ok) {
         if (response.status >= 400 && response.status < 500) {
-          Toast.show({ 
-            type: 'error', 
-            text1: 'Submission Failed', 
-            text2: result.error || result.message || 'Unable to contact support' 
+          Toast.show({
+            type: 'error',
+            text1: 'Submission Failed',
+            text2:
+              result.error || result.message || 'Unable to contact support',
           });
           return null;
         }
-        throw new Error(result.error || result.message || `Server error: ${response.status}`);
+        throw new Error(
+          result.error || result.message || `Server error: ${response.status}`,
+        );
       }
 
-      Toast.show({ 
-        type: 'success', 
-        text1: 'Support Contacted', 
-        text2: 'Expect a reply within 24 hours.' 
+      Toast.show({
+        type: 'success',
+        text1: 'Support Contacted',
+        text2: 'Expect a reply within 24 hours.',
       });
       return result;
-
     } catch (error: any) {
       clearTimeout(timeoutId);
 
       const isTimeout = error.name === 'AbortError';
-      const errorMessage = isTimeout 
-        ? 'Support ticket submission timed out.' 
-        : (error.message || 'Network error.');
+      const errorMessage = isTimeout
+        ? 'Support ticket submission timed out.'
+        : error.message || 'Network error.';
 
       if (attempt >= maxRetries) {
-        Toast.show({ 
-          type: 'error', 
-          text1: 'Connection Error', 
-          text2: errorMessage 
+        Toast.show({
+          type: 'error',
+          text1: 'Connection Error',
+          text2: errorMessage,
         });
         return null;
       }
 
       const backoffDelay = Math.pow(2, attempt - 1) * 1000;
-      console.warn(`Support ticket attempt ${attempt} failed (${errorMessage}). Retrying in ${backoffDelay}ms...`);
-      await new Promise((resolve) => setTimeout(resolve, backoffDelay));
+      console.warn(
+        `Support ticket attempt ${attempt} failed (${errorMessage}). Retrying in ${backoffDelay}ms...`,
+      );
+      await new Promise(resolve => setTimeout(resolve, backoffDelay));
     }
   }
 
-  Toast.show({ 
-    type: 'error', 
-    text1: 'Connection Error', 
-    text2: 'Network error occurred.' 
+  Toast.show({
+    type: 'error',
+    text1: 'Connection Error',
+    text2: 'Network error occurred.',
   });
   return null;
 };
-export const sendSystemNotification = async (notificationData: SystemNotificationPayload) => {
+export const sendSystemNotification = async (
+  notificationData: SystemNotificationPayload,
+) => {
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
     const url = `${cleanBaseUrl}/admins/support/send-notification`;
-    
+
     const response = await fetchWithAuth(url, {
       method: 'POST',
       headers: {
@@ -2412,9 +2703,9 @@ export const sendSystemNotification = async (notificationData: SystemNotificatio
       },
       body: JSON.stringify(notificationData),
     });
-    
+
     const data = await response.json();
-    
+
     if (!response.ok || data?.success === false) {
       Toast.show({
         type: 'error',
@@ -2423,16 +2714,16 @@ export const sendSystemNotification = async (notificationData: SystemNotificatio
       });
       return { success: false };
     }
-    
+
     Toast.show({
       type: 'success',
       text1: 'Message Sent',
       text2: 'The user has been notified successfully.',
     });
-    
+
     return { success: true, notification: data.notification || data };
   } catch (error) {
-    console.error("sendSystemNotification Error:", error);
+    console.error('sendSystemNotification Error:', error);
     Toast.show({
       type: 'error',
       text1: 'Connection Error',
@@ -2442,8 +2733,13 @@ export const sendSystemNotification = async (notificationData: SystemNotificatio
   }
 };
 export const createPublicMeeting = async (
-  meetingData: { topicName: string; date: string; startTime: string; endTime: string },
-  maxRetries = 3
+  meetingData: {
+    topicName: string;
+    date: string;
+    startTime: string;
+    endTime: string;
+  },
+  maxRetries = 3,
 ): Promise<{ success: boolean; meeting?: any; error?: string }> => {
   const idempotencyKey = uuidv4();
   let attempt = 0;
@@ -2455,46 +2751,53 @@ export const createPublicMeeting = async (
     const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
     try {
-      const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
+      const cleanBaseUrl = baseUrl.endsWith('/')
+        ? baseUrl.slice(0, -1)
+        : baseUrl;
 
-      const response = await fetchWithAuth(`${cleanBaseUrl}/users/online-classes/create`, {
-        method: 'POST',
-        headers: {
-          'Idempotency-Key': idempotencyKey,
+      const response = await fetchWithAuth(
+        `${cleanBaseUrl}/users/online-classes/create`,
+        {
+          method: 'POST',
+          headers: {
+            'Idempotency-Key': idempotencyKey,
+          },
+          body: JSON.stringify({
+            ...meetingData,
+            lectureType: 'Online',
+          }),
+          signal: controller.signal,
         },
-        body: JSON.stringify({
-          ...meetingData,
-          lectureType: 'Online',
-        }),
-        signal: controller.signal,
-      });
+      );
 
       clearTimeout(timeoutId);
       const data = await response.json();
 
       if (!response.ok) {
         if (response.status >= 400 && response.status < 500) {
-          return { 
-            success: false, 
-            error: data.message || 'Failed to create meeting.', 
+          return {
+            success: false,
+            error: data.message || 'Failed to create meeting.',
           };
         }
         throw new Error(data.message || `Server error: ${response.status}`);
       }
 
       if (!data.success) {
-        return { success: false, error: data.message || 'Failed to create meeting.' };
+        return {
+          success: false,
+          error: data.message || 'Failed to create meeting.',
+        };
       }
 
       return { success: true, meeting: data.meeting };
-
     } catch (error: any) {
       clearTimeout(timeoutId);
 
       const isTimeout = error.name === 'AbortError';
-      const errorMessage = isTimeout 
-        ? 'Meeting creation request timed out.' 
-        : (error.message || 'Network error.');
+      const errorMessage = isTimeout
+        ? 'Meeting creation request timed out.'
+        : error.message || 'Network error.';
 
       if (attempt >= maxRetries) {
         return {
@@ -2504,8 +2807,10 @@ export const createPublicMeeting = async (
       }
 
       const backoffDelay = Math.pow(2, attempt - 1) * 1000;
-      console.warn(`Public meeting creation attempt ${attempt} failed (${errorMessage}). Retrying in ${backoffDelay}ms...`);
-      await new Promise((resolve) => setTimeout(resolve, backoffDelay));
+      console.warn(
+        `Public meeting creation attempt ${attempt} failed (${errorMessage}). Retrying in ${backoffDelay}ms...`,
+      );
+      await new Promise(resolve => setTimeout(resolve, backoffDelay));
     }
   }
 
@@ -2522,7 +2827,7 @@ export const requestDropStationApi = async (
     latitude: number;
     longitude: number;
   },
-  maxRetries = 3
+  maxRetries = 3,
 ): Promise<{ success: boolean; data?: any; error?: string }> => {
   const idempotencyKey = uuidv4();
   let attempt = 0;
@@ -2534,47 +2839,53 @@ export const requestDropStationApi = async (
     const timeoutId = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
     try {
-      const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
+      const cleanBaseUrl = baseUrl.endsWith('/')
+        ? baseUrl.slice(0, -1)
+        : baseUrl;
 
-      const response = await fetchWithAuth(`${cleanBaseUrl}/users/stations/register`, {
-        method: 'POST',
-        headers: {
-          'Idempotency-Key': idempotencyKey,
+      const response = await fetchWithAuth(
+        `${cleanBaseUrl}/users/stations/register`,
+        {
+          method: 'POST',
+          headers: {
+            'Idempotency-Key': idempotencyKey,
+          },
+          body: JSON.stringify(stationData),
+          signal: controller.signal,
         },
-        body: JSON.stringify(stationData),
-        signal: controller.signal,
-      });
+      );
 
       clearTimeout(timeoutId);
       const data = await response.json();
 
       if (!response.ok) {
         if (response.status >= 400 && response.status < 500) {
-          return { 
-            success: false, 
-            error: data.message || 'Registration failed.' 
+          return {
+            success: false,
+            error: data.message || 'Registration failed.',
           };
         }
         throw new Error(data.message || `Server error: ${response.status}`);
       }
 
       return { success: true, data };
-
     } catch (error: any) {
       clearTimeout(timeoutId);
 
       const isTimeout = error.name === 'AbortError';
-      const errorMessage = isTimeout 
-        ? 'Station registration request timed out.' 
-        : (error.message || 'Network error.');
+      const errorMessage = isTimeout
+        ? 'Station registration request timed out.'
+        : error.message || 'Network error.';
 
       if (attempt >= maxRetries) {
         return { success: false, error: errorMessage };
       }
 
       const backoffDelay = Math.pow(2, attempt - 1) * 1000;
-      console.warn(`Station registration attempt ${attempt} failed (${errorMessage}). Retrying in ${backoffDelay}ms...`);
-      await new Promise((resolve) => setTimeout(resolve, backoffDelay));
+      console.warn(
+        `Station registration attempt ${attempt} failed (${errorMessage}). Retrying in ${backoffDelay}ms...`,
+      );
+      await new Promise(resolve => setTimeout(resolve, backoffDelay));
     }
   }
 
@@ -2583,7 +2894,7 @@ export const requestDropStationApi = async (
 export const saveTokenToDatabase = async (
   uid: string,
   fcmToken: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ): Promise<{ success: boolean; message?: string }> => {
   const TIMEOUT_MS = await getAdaptiveTimeout();
   const controller = new AbortController();
@@ -2608,8 +2919,9 @@ export const saveTokenToDatabase = async (
     const data = await response.json();
 
     if (!response.ok || !data.success) {
-      const errorMessage = data?.error || data?.message || 'Failed to save notification token';
-      console.error("Failed to save FCM token:", errorMessage);
+      const errorMessage =
+        data?.error || data?.message || 'Failed to save notification token';
+      console.error('Failed to save FCM token:', errorMessage);
       return { success: false, message: errorMessage };
     }
 
@@ -2618,11 +2930,11 @@ export const saveTokenToDatabase = async (
     clearTimeout(timeoutId);
 
     if (error.name === 'AbortError') {
-      console.warn("FCM token save timed out.");
+      console.warn('FCM token save timed out.');
       return { success: false, message: 'Request timed out.' };
     }
 
-    console.error("Backend Error:", error);
+    console.error('Backend Error:', error);
     return { success: false, message: error?.message };
   }
 };
@@ -2643,7 +2955,11 @@ type ApiResult<T> =
   | ({ success: true } & T)
   | { success: false; message: string; code?: string; status?: number };
 
-const postJson = async <T,>(path: string, body: any, idempotent = false): Promise<ApiResult<T>> => {
+const postJson = async <T>(
+  path: string,
+  body: any,
+  idempotent = false,
+): Promise<ApiResult<T>> => {
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
     const response = await fetchWithAuth(`${cleanBaseUrl}${path}`, {
@@ -2662,7 +2978,10 @@ const postJson = async <T,>(path: string, body: any, idempotent = false): Promis
     }
     return { success: true, ...result };
   } catch (error: any) {
-    return { success: false, message: error?.message || 'Check your internet connection.' };
+    return {
+      success: false,
+      message: error?.message || 'Check your internet connection.',
+    };
   }
 };
 

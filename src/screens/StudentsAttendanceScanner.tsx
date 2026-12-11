@@ -1,4 +1,11 @@
-import React, { useState, useEffect, useContext, useRef, useCallback, useMemo } from 'react';
+import React, {
+  useState,
+  useEffect,
+  useContext,
+  useRef,
+  useCallback,
+  useMemo,
+} from 'react';
 import {
   View,
   Text,
@@ -103,31 +110,38 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
     alreadyMarked: boolean;
     liveness: LivenessResult;
   } | null>(null);
-  const [course, setCourse] = useState<{ code?: string; title?: string }>(() => {
-    const populated = (lecture as any).courseId;
-    return typeof populated === 'object' && populated
-      ? { code: populated.courseCode, title: populated.courseTitle }
-      : {};
-  });
+  const [course, setCourse] = useState<{ code?: string; title?: string }>(
+    () => {
+      const populated = (lecture as any).courseId;
+      return typeof populated === 'object' && populated
+        ? { code: populated.courseCode, title: populated.courseTitle }
+        : {};
+    },
+  );
 
   const cameraRef = useRef<LivenessCameraHandle>(null);
   const localFaceRejectionsRef = useRef(0);
   const submitTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Proof from the face match, and beacon names heard in the room.
-  const identityRef = useRef<{ proof: string; liveness: LivenessResult } | null>(null);
+  const identityRef = useRef<{
+    proof: string;
+    liveness: LivenessResult;
+  } | null>(null);
   const heardBeaconsRef = useRef<Map<string, number>>(new Map());
   const signalFoundRef = useRef(false);
 
   // ---- Course details (title and code for the info card) ------------------
   useEffect(() => {
     if (course.code || course.title) return;
-    const courseId = typeof lecture.courseId === 'string' ? lecture.courseId : null;
+    const courseId =
+      typeof lecture.courseId === 'string' ? lecture.courseId : null;
     if (!courseId) return;
     const controller = new AbortController();
     getCourseDetailsForOngoingLecture({ courseId, signal: controller.signal })
       .then(result => {
         const data: any = result?.data;
-        if (result?.success && data) setCourse({ code: data.courseCode, title: data.courseTitle });
+        if (result?.success && data)
+          setCourse({ code: data.courseCode, title: data.courseTitle });
       })
       .catch(() => {});
     return () => controller.abort();
@@ -180,25 +194,40 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
     if (submitTimeout.current) clearTimeout(submitTimeout.current);
     submitTimeout.current = setTimeout(() => {
       if (stageRef.current === 'submitting') {
-        fail('The server did not respond. Check your connection and try again.');
+        fail(
+          'The server did not respond. Check your connection and try again.',
+        );
       }
     }, SUBMIT_TIMEOUT_MS);
   }, [socketContext, lecture.id, fail]);
 
   // ---- Identity (selfie) ---------------------------------------------------
-  const handleSelfieCaptured = async (photoPath: string, result: LivenessResult) => {
+  const handleSelfieCaptured = async (
+    photoPath: string,
+    result: LivenessResult,
+  ) => {
     if (isProcessingAI) return;
     setIsProcessingAI(true);
     try {
       // 512px is plenty for a face match and uploads ~2.5x faster than 800px.
-      const resized = await ImageResizer.createResizedImage(photoPath, 512, 512, 'JPEG', 75);
+      const resized = await ImageResizer.createResizedImage(
+        photoPath,
+        512,
+        512,
+        'JPEG',
+        75,
+      );
       // Instant on-device check; keeps the camera running for a retake.
       if (localFaceRejectionsRef.current < MAX_LOCAL_FACE_REJECTIONS) {
         const precheck = precheckSelfie(resized.uri || resized.path);
         if (!precheck.ok) {
           localFaceRejectionsRef.current += 1;
           setIsProcessingAI(false);
-          Toast.show({ type: 'info', text1: 'Let’s try that again', text2: precheck.message });
+          Toast.show({
+            type: 'info',
+            text1: 'Let’s try that again',
+            text2: precheck.message,
+          });
           setCameraAttempt(a => a + 1);
           return;
         }
@@ -206,18 +235,31 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
       setPhotoUri(resized.uri || `file://${resized.path}`);
       setStage('verifying');
       const base64Image = await RNFS.readFile(resized.path, 'base64');
-      const match = await verifyFacialIdentity(base64Image, user.schoolAvatarUrl!, undefined, {
-        lectureId: String(lecture.id),
-        liveness: result,
-      });
+      const match = await verifyFacialIdentity(
+        base64Image,
+        user.schoolAvatarUrl!,
+        undefined,
+        {
+          lectureId: String(lecture.id),
+          liveness: result,
+        },
+      );
       setIsProcessingAI(false);
       if (stageRef.current !== 'verifying') return; // cancelled meanwhile
       if (!match.verified) {
-        fail(match.message || 'We could not match your face to your school photo. Try again in good light.');
+        fail(
+          match.isError
+            ? match.message ||
+                'Face verification timed out. Check your connection and try again.'
+            : match.message ||
+                'We could not match your face to your school photo. Try again in good light.',
+        );
         return;
       }
       if (!match.attendanceProof) {
-        fail('Your identity was confirmed, but the server is out of date. Try again shortly.');
+        fail(
+          'Your identity was confirmed, but the server is out of date. Try again shortly.',
+        );
         return;
       }
       identityRef.current = { proof: match.attendanceProof, liveness: result };
@@ -230,7 +272,11 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
         setStage('scanning');
         setPhotoUri(null);
         setCameraAttempt(a => a + 1);
-        Toast.show({ type: 'error', text1: 'Camera error', text2: 'Could not take the photo. Try again.' });
+        Toast.show({
+          type: 'error',
+          text1: 'Camera error',
+          text2: 'Could not take the photo. Try again.',
+        });
       }
     }
   };
@@ -245,7 +291,8 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
       allowDuplicates: true,
     }).catch(err => console.warn('BLE scan error', err));
 
-  const isSearching = (s: Stage) => s === 'scanning' || s === 'verifying' || s === 'waitingSignal';
+  const isSearching = (s: Stage) =>
+    s === 'scanning' || s === 'verifying' || s === 'waitingSignal';
 
   const start = async () => {
     resetCheck();
@@ -253,13 +300,17 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
     if (!hasPermission) {
       const granted = await requestPermission();
       if (!granted) {
-        fail('Camera access is needed to confirm it’s you. Allow it in Settings and try again.');
+        fail(
+          'Camera access is needed to confirm it’s you. Allow it in Settings and try again.',
+        );
         return;
       }
     }
     const allowed = await ensureBluetoothPermissions('scan');
     if (!allowed) return setStage('idle');
-    const on = await ensureBluetoothOn('iCampus needs it to find your lecturer’s signal in the room.');
+    const on = await ensureBluetoothOn(
+      'iCampus needs it to find your lecturer’s signal in the room.',
+    );
     if (!on) return setStage('idle');
     setSecondsLeft(SEARCH_SECONDS);
     setCameraAttempt(a => a + 1);
@@ -289,7 +340,8 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
     startBleManager().catch(() => {});
     const discover = BleManager.onDiscoverPeripheral((peripheral: any) => {
       if (!isSearching(stageRef.current)) return;
-      const name: string | undefined = peripheral?.name || peripheral?.advertising?.localName;
+      const name: string | undefined =
+        peripheral?.name || peripheral?.advertising?.localName;
       // The scan only returns devices advertising the iCampus service. A
       // rotating name can't be tied to a lecture here; the server checks it.
       const legacyMatch = isLectureBeacon(name, lecture.id);
@@ -306,7 +358,8 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
       if (!signalFoundRef.current) {
         signalFoundRef.current = true;
         setSignalFound(true);
-        if (identityRef.current && stageRef.current === 'waitingSignal') submit();
+        if (identityRef.current && stageRef.current === 'waitingSignal')
+          submit();
       }
     });
     // Each native scan ends after a few seconds; keep listening (for fresh
@@ -356,21 +409,27 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
 
   // ---- Derived UI ------------------------------------------------------------
   const livenessShare =
-    faceMatched || stage === 'verifying' ? 1 : stage === 'scanning' ? liveness?.fraction ?? 0 : 0;
+    faceMatched || stage === 'verifying'
+      ? 1
+      : stage === 'scanning'
+        ? (liveness?.fraction ?? 0)
+        : 0;
   const progress =
     stage === 'success'
       ? 1
       : WEIGHT.liveness * livenessShare +
         (signalFound ? WEIGHT.signal : 0) +
         (faceMatched ? WEIGHT.match : 0);
-  const showProgress = !['idle', 'preparing', 'notFound', 'error'].includes(stage);
+  const showProgress = !['idle', 'preparing', 'notFound', 'error'].includes(
+    stage,
+  );
 
   const ringColor =
     stage === 'error' || stage === 'notFound'
-        ? colors.criticalSeverity
-        : stage === 'scanning' && liveness?.hint
-          ? colors.pendingDelivery
-          : colors.primary;
+      ? colors.criticalSeverity
+      : stage === 'scanning' && liveness?.hint
+        ? colors.pendingDelivery
+        : colors.primary;
 
   const instruction = (() => {
     switch (stage) {
@@ -382,8 +441,11 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
         if (isProcessingAI) return 'Hold still…';
         if (!liveness) return 'Look into the circle';
         if (liveness.manualMode) return 'Tap the button to take a selfie';
-        if (liveness.challenge) return SHORT_INSTRUCTION[liveness.challenge] || liveness.instruction;
-        return liveness.phase === 'searching' ? 'Look into the circle' : 'Look straight ahead';
+        if (liveness.challenge)
+          return SHORT_INSTRUCTION[liveness.challenge] || liveness.instruction;
+        return liveness.phase === 'searching'
+          ? 'Look into the circle'
+          : 'Look straight ahead';
       case 'verifying':
         return 'Checking it’s you…';
       case 'waitingSignal':
@@ -391,7 +453,9 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
       case 'submitting':
         return 'Recording your attendance…';
       case 'success':
-        return receipt?.alreadyMarked ? 'You’re already checked in' : 'Attendance recorded';
+        return receipt?.alreadyMarked
+          ? 'You’re already checked in'
+          : 'Attendance recorded';
       case 'notFound':
         return 'Class signal not found';
       case 'error':
@@ -400,7 +464,7 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
   })();
   const subText =
     stage === 'scanning'
-      ? liveness?.hint ?? (liveness?.challenge ? liveness.instruction : null)
+      ? (liveness?.hint ?? (liveness?.challenge ? liveness.instruction : null))
       : stage === 'error'
         ? errorMessage
         : stage === 'idle'
@@ -412,14 +476,20 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
                 ? `Your attendance for ${course.code || lecture.topicName} was already on record. Nothing else to do.`
                 : `You’re marked present for ${course.code || lecture.topicName}. Your lecturer can see your check-in now.`
               : null;
-  const showTurnArrows = stage === 'scanning' && liveness?.challenge === 'turn' && !isProcessingAI;
+  const showTurnArrows =
+    stage === 'scanning' && liveness?.challenge === 'turn' && !isProcessingAI;
 
   const lectureDate = useMemo(() => {
-    const start = resolveLectureTime(lecture, 'start') || (lecture.date ? new Date(lecture.date as any) : null);
-    return start && !isNaN(start.getTime()) ? moment(start).format('ddd, D MMM YYYY · h:mm A') : null;
+    const start =
+      resolveLectureTime(lecture, 'start') ||
+      (lecture.date ? new Date(lecture.date as any) : null);
+    return start && !isNaN(start.getTime())
+      ? moment(start).format('ddd, D MMM YYYY · h:mm A')
+      : null;
   }, [lecture]);
 
-  const goHome = () => navigation.navigate('Home', { activeTab: 'classroom' } as any);
+  const goHome = () =>
+    navigation.navigate('Home', { activeTab: 'classroom' } as any);
 
   // ---- Circle content --------------------------------------------------------
   const renderCircle = () => {
@@ -445,13 +515,24 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
         </>
       );
     }
-    if (photoUri && (stage === 'verifying' || stage === 'waitingSignal' || stage === 'submitting' || stage === 'success')) {
+    if (
+      photoUri &&
+      (stage === 'verifying' ||
+        stage === 'waitingSignal' ||
+        stage === 'submitting' ||
+        stage === 'success')
+    ) {
       return (
         <>
           <Image source={{ uri: photoUri }} style={StyleSheet.absoluteFill} />
           <View style={styles.circleOverlay}>
             {stage === 'success' ? (
-              <View style={[styles.successBadge, { backgroundColor: colors.primary }]}>
+              <View
+                style={[
+                  styles.successBadge,
+                  { backgroundColor: colors.primary },
+                ]}
+              >
                 <MaterialIcons name="check" size={56} color="#fff" />
               </View>
             ) : (
@@ -470,14 +551,23 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
             ? 'sync-problem'
             : 'face';
     return (
-      <View style={[styles.placeholder, { backgroundColor: colors.backgroundSecondary }]}>
+      <View
+        style={[
+          styles.placeholder,
+          { backgroundColor: colors.backgroundSecondary },
+        ]}
+      >
         {stage === 'preparing' ? (
           <ActivityIndicator color={colors.primary} size="large" />
         ) : (
           <MaterialIcons
             name={icon}
             size={88}
-            color={stage === 'error' || stage === 'notFound' ? colors.criticalSeverity : colors.primary}
+            color={
+              stage === 'error' || stage === 'notFound'
+                ? colors.criticalSeverity
+                : colors.primary
+            }
           />
         )}
       </View>
@@ -486,10 +576,26 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
 
   // ---- Bluetooth status row ----------------------------------------------------
   const bleStatus = (() => {
-    if (stage === 'success') return { icon: 'verified', text: 'Checked in', color: colors.primary };
-    if (signalFound) return { icon: 'bluetooth-connected', text: 'Class signal found', color: colors.primary };
-    if (isSearching(stage)) return { icon: 'bluetooth-searching', text: `Searching · ${formatTime(secondsLeft)}`, color: colors.primary };
-    if (stage === 'notFound') return { icon: 'bluetooth-disabled', text: 'Not found', color: colors.criticalSeverity };
+    if (stage === 'success')
+      return { icon: 'verified', text: 'Checked in', color: colors.primary };
+    if (signalFound)
+      return {
+        icon: 'bluetooth-connected',
+        text: 'Class signal found',
+        color: colors.primary,
+      };
+    if (isSearching(stage))
+      return {
+        icon: 'bluetooth-searching',
+        text: `Searching · ${formatTime(secondsLeft)}`,
+        color: colors.primary,
+      };
+    if (stage === 'notFound')
+      return {
+        icon: 'bluetooth-disabled',
+        text: 'Not found',
+        color: colors.criticalSeverity,
+      };
     return { icon: 'bluetooth', text: 'Not started', color: colors.text };
   })();
 
@@ -501,7 +607,10 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
           <AttendanceWebNotice role="student" />
         </View>
       ) : (
-        <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        <ScrollView
+          contentContainerStyle={styles.body}
+          showsVerticalScrollIndicator={false}
+        >
           {/* Camera in a ring that fills as the check completes. */}
           <View style={styles.ringWrap}>
             <FaceScanRing
@@ -509,7 +618,9 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
               progress={showProgress ? progress : stage === 'success' ? 1 : 0}
               color={ringColor}
               trackColor={colors.primary + '26'}
-              label={showProgress ? `${Math.round(progress * 100)}%` : undefined}
+              label={
+                showProgress ? `${Math.round(progress * 100)}%` : undefined
+              }
             >
               {renderCircle()}
             </FaceScanRing>
@@ -517,13 +628,32 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
 
           {/* Instruction */}
           <View style={styles.instructionRow} accessibilityLiveRegion="polite">
-            {showTurnArrows && <MaterialIcons name="keyboard-double-arrow-left" size={28} color={colors.primary} />}
-            <Text style={[styles.instruction, { color: colors.textDarker, textDecorationColor: ringColor }]}>
+            {showTurnArrows && (
+              <MaterialIcons
+                name="keyboard-double-arrow-left"
+                size={28}
+                color={colors.primary}
+              />
+            )}
+            <Text
+              style={[
+                styles.instruction,
+                { color: colors.textDarker, textDecorationColor: ringColor },
+              ]}
+            >
               {instruction}
             </Text>
-            {showTurnArrows && <MaterialIcons name="keyboard-double-arrow-right" size={28} color={colors.primary} />}
+            {showTurnArrows && (
+              <MaterialIcons
+                name="keyboard-double-arrow-right"
+                size={28}
+                color={colors.primary}
+              />
+            )}
           </View>
-          {!!subText && <Text style={[styles.sub, { color: colors.text }]}>{subText}</Text>}
+          {!!subText && (
+            <Text style={[styles.sub, { color: colors.text }]}>{subText}</Text>
+          )}
 
           {stage === 'notFound' && (
             <View style={styles.tips}>
@@ -533,8 +663,14 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
                 'Turn Bluetooth off and on, then try again.',
               ].map(tip => (
                 <View key={tip} style={styles.tipRow}>
-                  <MaterialIcons name="chevron-right" size={18} color={colors.primary} />
-                  <Text style={[styles.tipText, { color: colors.text }]}>{tip}</Text>
+                  <MaterialIcons
+                    name="chevron-right"
+                    size={18}
+                    color={colors.primary}
+                  />
+                  <Text style={[styles.tipText, { color: colors.text }]}>
+                    {tip}
+                  </Text>
                 </View>
               ))}
             </View>
@@ -543,7 +679,9 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
           {/* Actions */}
           {(stage === 'idle' || stage === 'preparing') && (
             <CustomButton
-              title={stage === 'preparing' ? 'Getting ready…' : 'Start check-in'}
+              title={
+                stage === 'preparing' ? 'Getting ready…' : 'Start check-in'
+              }
               iconName="how-to-reg"
               isLoading={stage === 'preparing'}
               disabled={stage === 'preparing'}
@@ -560,10 +698,23 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
             />
           )}
           {(stage === 'error' || stage === 'notFound') && (
-            <CustomButton title="Try again" iconName="refresh" style={styles.primaryBtn} onPress={start} />
+            <CustomButton
+              title="Try again"
+              iconName="refresh"
+              style={styles.primaryBtn}
+              onPress={start}
+            />
           )}
           {stage === 'success' && receipt && (
-            <View style={[styles.receipt, { borderColor: colors.primary + '33', backgroundColor: colors.primary + '0D' }]}>
+            <View
+              style={[
+                styles.receipt,
+                {
+                  borderColor: colors.primary + '33',
+                  backgroundColor: colors.primary + '0D',
+                },
+              ]}
+            >
               {[
                 {
                   icon: 'face',
@@ -580,55 +731,133 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
                 },
                 {
                   icon: 'schedule',
-                  title: receipt.alreadyMarked ? 'Already on record' : 'Checked in',
+                  title: receipt.alreadyMarked
+                    ? 'Already on record'
+                    : 'Checked in',
                   detail: moment(receipt.at).format('h:mm A · ddd, D MMM YYYY'),
                 },
               ].map(row => (
                 <View key={row.title} style={styles.receiptRow}>
-                  <View style={[styles.receiptIcon, { backgroundColor: colors.primary + '1A' }]}>
-                    <MaterialIcons name={row.icon} size={18} color={colors.primary} />
+                  <View
+                    style={[
+                      styles.receiptIcon,
+                      { backgroundColor: colors.primary + '1A' },
+                    ]}
+                  >
+                    <MaterialIcons
+                      name={row.icon}
+                      size={18}
+                      color={colors.primary}
+                    />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.receiptTitle, { color: colors.textDarker }]}>{row.title}</Text>
-                    <Text style={[styles.receiptDetail, { color: colors.text }]}>{row.detail}</Text>
+                    <Text
+                      style={[
+                        styles.receiptTitle,
+                        { color: colors.textDarker },
+                      ]}
+                    >
+                      {row.title}
+                    </Text>
+                    <Text
+                      style={[styles.receiptDetail, { color: colors.text }]}
+                    >
+                      {row.detail}
+                    </Text>
                   </View>
-                  <MaterialIcons name="check-circle" size={18} color={colors.primary} />
+                  <MaterialIcons
+                    name="check-circle"
+                    size={18}
+                    color={colors.primary}
+                  />
                 </View>
               ))}
             </View>
           )}
           {stage === 'success' && (
-            <CustomButton title="Back to classroom" iconName="arrow-forward" style={styles.primaryBtn} onPress={goHome} />
+            <CustomButton
+              title="Back to classroom"
+              iconName="arrow-forward"
+              style={styles.primaryBtn}
+              onPress={goHome}
+            />
           )}
           {isSearching(stage) && (
-            <TouchableOpacity onPress={cancel} style={styles.linkBtn} accessibilityRole="button">
-              <Text style={[styles.linkText, { color: colors.primary }]}>Cancel</Text>
+            <TouchableOpacity
+              onPress={cancel}
+              style={styles.linkBtn}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.linkText, { color: colors.primary }]}>
+                Cancel
+              </Text>
             </TouchableOpacity>
           )}
 
           {/* BLE attendance details */}
-          <View style={[styles.card, { backgroundColor: colors.backgroundSecondary }]}>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: colors.backgroundSecondary },
+            ]}
+          >
             <View style={styles.cardHeader}>
-              <Text style={[styles.cardLabel, { color: colors.primary }]}>BLE Attendance</Text>
-              <View style={[styles.statusChip, { backgroundColor: bleStatus.color + '1A' }]}>
-                <MaterialIcons name={bleStatus.icon} size={14} color={bleStatus.color} />
-                <Text style={[styles.statusText, { color: bleStatus.color }]}>{bleStatus.text}</Text>
+              <Text style={[styles.cardLabel, { color: colors.primary }]}>
+                BLE Attendance
+              </Text>
+              <View
+                style={[
+                  styles.statusChip,
+                  { backgroundColor: bleStatus.color + '1A' },
+                ]}
+              >
+                <MaterialIcons
+                  name={bleStatus.icon}
+                  size={14}
+                  color={bleStatus.color}
+                />
+                <Text style={[styles.statusText, { color: bleStatus.color }]}>
+                  {bleStatus.text}
+                </Text>
               </View>
             </View>
-            <Text style={[styles.courseTitle, { color: colors.textDarker }]} numberOfLines={2}>
+            <Text
+              style={[styles.courseTitle, { color: colors.textDarker }]}
+              numberOfLines={2}
+            >
               {course.title || lecture.topicName}
             </Text>
             {!!course.code && (
-              <Text style={[styles.courseCode, { color: colors.text }]}>{course.code}</Text>
+              <Text style={[styles.courseCode, { color: colors.text }]}>
+                {course.code}
+              </Text>
             )}
             {!!course.title && lecture.topicName !== course.title && (
-              <Text style={[styles.topic, { color: colors.text }]} numberOfLines={2}>
+              <Text
+                style={[styles.topic, { color: colors.text }]}
+                numberOfLines={2}
+              >
                 {lecture.topicName}
               </Text>
             )}
-            <View style={[styles.divider, { backgroundColor: colors.primary + '1A' }]} />
-            <DetailRow icon="place" label="Venue" value={lecture.location || '—'} colors={colors} />
-            <DetailRow icon="event" label="Date" value={lectureDate || '—'} colors={colors} />
+            <View
+              style={[
+                styles.divider,
+                { backgroundColor: colors.primary + '1A' },
+              ]}
+            />
+            <DetailRow
+              icon="place"
+              label="Venue"
+              value={lecture.location || '—'}
+              colors={colors}
+            />
+            <DetailRow
+              icon="event"
+              label="Date"
+              value={lectureDate || '—'}
+              colors={colors}
+            />
           </View>
         </ScrollView>
       )}
@@ -636,11 +865,24 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
   );
 };
 
-const DetailRow = ({ icon, label, value, colors }: { icon: string; label: string; value: string; colors: any }) => (
+const DetailRow = ({
+  icon,
+  label,
+  value,
+  colors,
+}: {
+  icon: string;
+  label: string;
+  value: string;
+  colors: any;
+}) => (
   <View style={styles.detailRow}>
     <MaterialIcons name={icon} size={18} color={colors.primary} />
     <Text style={[styles.detailLabel, { color: colors.text }]}>{label}</Text>
-    <Text style={[styles.detailValue, { color: colors.textDarker }]} numberOfLines={2}>
+    <Text
+      style={[styles.detailValue, { color: colors.textDarker }]}
+      numberOfLines={2}
+    >
       {value}
     </Text>
   </View>
@@ -657,7 +899,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
-  placeholder: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  placeholder: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   instructionRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -673,29 +919,85 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
     flexShrink: 1,
   },
-  sub: { fontSize: 14, textAlign: 'center', marginTop: 8, opacity: 0.85, lineHeight: 20, paddingHorizontal: 8 },
+  sub: {
+    fontSize: 14,
+    textAlign: 'center',
+    marginTop: 8,
+    opacity: 0.85,
+    lineHeight: 20,
+    paddingHorizontal: 8,
+  },
   tips: { gap: 8, marginTop: 14 },
   tipRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   tipText: { flex: 1, fontSize: 14, lineHeight: 20 },
   primaryBtn: { height: 54, borderRadius: 27, marginTop: 20 },
-  linkBtn: { alignSelf: 'center', paddingVertical: 12, paddingHorizontal: 20, marginTop: 6 },
+  linkBtn: {
+    alignSelf: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 20,
+    marginTop: 6,
+  },
   linkText: { fontSize: 14.5, fontWeight: '700' },
   card: { borderRadius: 18, padding: 16, marginTop: 24 },
-  cardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 },
-  cardLabel: { fontSize: 12.5, fontWeight: '800', letterSpacing: 0.6, textTransform: 'uppercase' },
-  statusChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12 },
-  statusText: { fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  cardLabel: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+  },
+  statusChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  statusText: {
+    fontSize: 12,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+  },
   courseTitle: { fontSize: 18, fontWeight: '800' },
   courseCode: { fontSize: 14, fontWeight: '700', marginTop: 2, opacity: 0.85 },
   topic: { fontSize: 13.5, marginTop: 4, opacity: 0.8 },
   divider: { height: 1, marginVertical: 12 },
-  successBadge: { width: 88, height: 88, borderRadius: 44, alignItems: 'center', justifyContent: 'center' },
-  receipt: { borderWidth: 1, borderRadius: 18, padding: 14, gap: 12, marginTop: 18 },
+  successBadge: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  receipt: {
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 14,
+    gap: 12,
+    marginTop: 18,
+  },
   receiptRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  receiptIcon: { width: 34, height: 34, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  receiptIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   receiptTitle: { fontSize: 14.5, fontWeight: '700' },
   receiptDetail: { fontSize: 13, marginTop: 1, opacity: 0.8 },
-  detailRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 4,
+  },
   detailLabel: { width: 52, fontSize: 13.5, opacity: 0.8 },
   detailValue: { flex: 1, fontSize: 14, fontWeight: '600' },
 });

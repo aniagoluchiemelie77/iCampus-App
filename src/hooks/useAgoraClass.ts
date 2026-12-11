@@ -14,7 +14,8 @@ import {
 } from 'react-native-agora';
 import { fetchAgoraToken } from '../api/localGetApis';
 
-export type AgoraClassStatus = 'idle' | 'connecting' | 'joined' | 'reconnecting' | 'failed';
+export type AgoraClassStatus =
+  'idle' | 'connecting' | 'joined' | 'reconnecting' | 'failed';
 
 /**
  * Live class media over Agora (replaces the WebRTC mesh, where the lecturer's
@@ -82,17 +83,31 @@ export const useAgoraClass = ({
           setHostVideoOn(false);
         }
       },
-      onRemoteVideoStateChanged: (_conn, uid, state) => {
+      onRemoteVideoStateChanged: (_conn, uid, state, reason) => {
         if (uid !== hostUidRef.current) return;
-        setHostVideoOn(
+        if (
           state === RemoteVideoState.RemoteVideoStateDecoding ||
-            state === RemoteVideoState.RemoteVideoStateStarting,
-        );
+          state === RemoteVideoState.RemoteVideoStateStarting
+        ) {
+          setHostVideoOn(true);
+        } else if (
+          state === RemoteVideoState.RemoteVideoStateFailed ||
+          state === RemoteVideoState.RemoteVideoStateStopped
+        ) {
+          setHostVideoOn(false);
+        } else if (state === RemoteVideoState.RemoteVideoStateFrozen) {
+          console.warn(
+            '[AGORA] Host video frozen; keeping the last frame while the network recovers.',
+            reason,
+          );
+        }
       },
       onConnectionStateChanged: (_conn, state) => {
         if (cancelled) return;
-        if (state === ConnectionStateType.ConnectionStateReconnecting) setStatus('reconnecting');
-        else if (state === ConnectionStateType.ConnectionStateConnected) setStatus('joined');
+        if (state === ConnectionStateType.ConnectionStateReconnecting)
+          setStatus('reconnecting');
+        else if (state === ConnectionStateType.ConnectionStateConnected)
+          setStatus('joined');
         else if (state === ConnectionStateType.ConnectionStateFailed) {
           setStatus('failed');
           setError('Lost connection to the live class.');
@@ -111,12 +126,20 @@ export const useAgoraClass = ({
         if (Platform.OS === 'android') {
           const wanted =
             role === 'host'
-              ? [PermissionsAndroid.PERMISSIONS.CAMERA, PermissionsAndroid.PERMISSIONS.RECORD_AUDIO]
+              ? [
+                  PermissionsAndroid.PERMISSIONS.CAMERA,
+                  PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+                ]
               : [];
           if (wanted.length) {
             const result = await PermissionsAndroid.requestMultiple(wanted);
-            const denied = wanted.some(p => result[p] !== PermissionsAndroid.RESULTS.GRANTED);
-            if (denied) throw new Error('Allow camera and microphone access to broadcast this class.');
+            const denied = wanted.some(
+              p => result[p] !== PermissionsAndroid.RESULTS.GRANTED,
+            );
+            if (denied)
+              throw new Error(
+                'Allow camera and microphone access to broadcast this class.',
+              );
           }
         }
         const res = await fetchAgoraToken(lectureId);
@@ -155,7 +178,8 @@ export const useAgoraClass = ({
             role === 'host'
               ? ClientRoleType.ClientRoleBroadcaster
               : ClientRoleType.ClientRoleAudience,
-          audienceLatencyLevel: AudienceLatencyLevelType.AudienceLatencyLevelLowLatency,
+          audienceLatencyLevel:
+            AudienceLatencyLevelType.AudienceLatencyLevelLowLatency,
           publishCameraTrack: role === 'host',
           publishMicrophoneTrack: role === 'host',
           autoSubscribeAudio: true,
@@ -205,7 +229,10 @@ export const useAgoraClass = ({
         const buf: Uint8Array | undefined = frame?.buffer;
         if (!buf?.byteLength) return;
         onMicAudioRef.current?.(
-          buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer,
+          buf.buffer.slice(
+            buf.byteOffset,
+            buf.byteOffset + buf.byteLength,
+          ) as ArrayBuffer,
         );
       },
     };
@@ -241,7 +268,11 @@ export const useAgoraClass = ({
     const rc = engine.startScreenCapture({
       captureVideo: true,
       captureAudio: false,
-      videoParams: { dimensions: { width: 1280, height: 720 }, frameRate: 10, bitrate: 0 },
+      videoParams: {
+        dimensions: { width: 1280, height: 720 },
+        frameRate: 10,
+        bitrate: 0,
+      },
     } as any);
     if (rc < 0) return false;
     engine.updateChannelMediaOptions({
@@ -268,11 +299,15 @@ export const useAgoraClass = ({
     const engine = engineRef.current;
     if (!engine) return false;
     if (speaking && Platform.OS === 'android') {
-      const granted = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+      const granted = await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+      );
       if (granted !== PermissionsAndroid.RESULTS.GRANTED) return false;
     }
     engine.updateChannelMediaOptions({
-      clientRoleType: speaking ? ClientRoleType.ClientRoleBroadcaster : ClientRoleType.ClientRoleAudience,
+      clientRoleType: speaking
+        ? ClientRoleType.ClientRoleBroadcaster
+        : ClientRoleType.ClientRoleAudience,
       publishMicrophoneTrack: speaking,
       publishCameraTrack: false,
     });
