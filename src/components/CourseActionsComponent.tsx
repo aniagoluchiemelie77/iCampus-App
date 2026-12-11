@@ -430,67 +430,95 @@ const WebDateTimePickerModal = ({
     animationType="fade"
     onRequestClose={onClose}
   >
-    <Pressable
-      style={CourseActionStyles.webPickerOverlay}
-      onPress={onClose}
-    >
-      <Pressable
-        style={[
-          CourseActionStyles.webPickerCard,
-          { backgroundColor: colors.backgroundSecondary },
-        ]}
-        onPress={() => {}}
-      >
-        <Text
-          style={[
-            CourseActionStyles.webPickerTitle,
-            { color: colors.textDarker },
-          ]}
-        >
-          {title}
-        </Text>
-        {React.createElement('input', {
-          type,
-          value,
-          min,
-          autoFocus: true,
-          'aria-label': title,
-          onChange: (event: any) => {
-            if (event.currentTarget.value) {
-              onChange(event.currentTarget.value);
-            }
-          },
+    {React.createElement(
+      'div',
+      {
+        onClick: onClose,
+        style: {
+          position: 'fixed',
+          inset: 0,
+          zIndex: 1000,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          boxSizing: 'border-box',
+          padding: '24px',
+          backgroundColor: 'rgba(0, 0, 0, 0.62)',
+          overflow: 'auto',
+        },
+      },
+      React.createElement(
+        'div',
+        {
+          onClick: (event: React.MouseEvent<HTMLDivElement>) =>
+            event.stopPropagation(),
           style: {
-            width: '100%',
-            minHeight: 52,
-            padding: '0 12px',
-            borderRadius: 12,
+            width: 'min(440px, calc(100vw - 48px))',
+            boxSizing: 'border-box',
+            padding: '24px',
+            borderRadius: '20px',
             border: `1px solid ${colors.border}`,
-            backgroundColor: colors.background,
-            color: colors.text,
-            fontSize: 16,
-            fontFamily: 'inherit',
-            outlineColor: colors.primary,
+            backgroundColor: colors.backgroundSecondary,
+            boxShadow: '0 18px 48px rgba(0, 0, 0, 0.28)',
           },
-        })}
-        <TouchableOpacity
-          style={[
-            CourseActionStyles.webPickerDoneButton,
-            { backgroundColor: colors.primary },
-          ]}
-          onPress={onClose}
-        >
+        },
+        [
           <Text
+            key="title"
             style={[
-              CourseActionStyles.webPickerDoneText,
-              { color: colors.btnTextColor },
+              CourseActionStyles.webPickerTitle,
+              { color: colors.textDarker },
             ]}
           >
-            Done
-          </Text>
-        </TouchableOpacity>
-      </Pressable>
-    </Pressable>
+            {title}
+          </Text>,
+          React.createElement('input', {
+            key: 'picker',
+            type,
+            value,
+            min,
+            autoFocus: true,
+            'aria-label': title,
+            onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+              if (event.currentTarget.value) {
+                onChange(event.currentTarget.value);
+              }
+            },
+            style: {
+              width: '100%',
+              boxSizing: 'border-box',
+              minHeight: 52,
+              padding: '0 12px',
+              borderRadius: 12,
+              border: `1px solid ${colors.border}`,
+              backgroundColor: colors.background,
+              color: colors.text,
+              fontSize: 16,
+              fontFamily: 'inherit',
+              outlineColor: colors.primary,
+              cursor: 'pointer',
+            },
+          }),
+          <TouchableOpacity
+            key="done"
+            style={[
+              CourseActionStyles.webPickerDoneButton,
+              { backgroundColor: colors.primary },
+            ]}
+            onPress={onClose}
+          >
+            <Text
+              style={[
+                CourseActionStyles.webPickerDoneText,
+                { color: colors.btnTextColor },
+              ]}
+            >
+              Done
+            </Text>
+          </TouchableOpacity>,
+        ],
+      ),
+    )}
   </Modal>
 );
 
@@ -7033,24 +7061,6 @@ export const CourseActionStyles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'flex-end',
-  },
-  webPickerOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.62)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  webPickerCard: {
-    width: '100%',
-    maxWidth: 440,
-    borderRadius: 20,
-    padding: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.25,
-    shadowRadius: 18,
-    elevation: 20,
   },
   webPickerTitle: {
     fontSize: 18,
