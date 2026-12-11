@@ -82,6 +82,7 @@ import {
 } from '../utils/CloudinaryPresetHelper';
 import { deleteCourseMaterial } from '../api/localDeleteApis';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
+import { ActionProgressModal } from './ActionProgressModal';
 import { updateCourseContent, updateLectureDetails } from '../api/localPutApis';
 import {
   createCourseContent,
@@ -99,7 +100,6 @@ import {
   safeToISOString,
 } from '../utils/dateFormatter';
 import { useDateTimePicker } from '../hooks/useDateTimePicker';
-import { mimeFromUri } from '../utils/formDataFile';
 import {
   fetchAllAssignments,
   getAssessmentAnalysisUrl,
@@ -194,7 +194,7 @@ interface CreateAssignmentProps {
   visible: boolean;
   onClose: () => void;
   courseId: string;
-  onRefresh?: () => void;
+  onRefresh?: () => Promise<void> | void;
   colors: any;
 }
 interface StudentTestProps {
@@ -232,7 +232,7 @@ interface SearchBarProps {
 }
 interface RenderMaterialsProps {
   course: Course | null;
-  onRefresh: () => void;
+  onRefresh: () => Promise<void> | void;
 }
 export const CourseSearchBar: React.FC<SearchBarProps> = ({
   shouldShowSearch,
@@ -399,7 +399,9 @@ export const getChartConfig = (colors: any, isDarkMode: boolean) => ({
   },
 });
 const toLocalDateTimeInputValue = (date: Date) => {
-  const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  const localDate = new Date(
+    date.getTime() - date.getTimezoneOffset() * 60_000,
+  );
   return localDate.toISOString().slice(0, 16);
 };
 
@@ -423,6 +425,11 @@ const CreateAssignmentModal = ({
   const [selectedImages, setSelectedImages] = useState<string[]>([]);
   const [isUploadingMedia, setIsUploadingMedia] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [actionProgress, setActionProgress] = useState<{
+    action: string;
+    status: string;
+    progress: number;
+  } | null>(null);
   const { pickDocument, pickProductImages } = useMediaPicker();
   const handlePickFile = async () => {
     try {
@@ -455,10 +462,10 @@ const CreateAssignmentModal = ({
     const imageUris = await pickProductImages(remainingSlots);
     if (imageUris?.length) {
       setSelectedImages(current =>
-        [
-          ...current,
-          ...imageUris.filter(uri => !current.includes(uri)),
-        ].slice(0, 5),
+        [...current, ...imageUris.filter(uri => !current.includes(uri))].slice(
+          0,
+          5,
+        ),
       );
     }
   };
@@ -467,13 +474,28 @@ const CreateAssignmentModal = ({
       return Toast.show({ type: 'error', text1: 'Title required' });
     }
     setIsSaving(true);
+    setActionProgress({
+      action: 'Creating assignment',
+      status: 'Preparing your assignment...',
+      progress: 10,
+    });
+    let completed = false;
     try {
       const attachmentUrls: string[] = [];
       setIsUploadingMedia(selectedImages.length > 0 || !!selectedFile);
+      const attachmentCount = selectedImages.length + (selectedFile ? 1 : 0);
+      let completedAttachments = 0;
       for (const imageUri of selectedImages) {
         attachmentUrls.push(
           await uploadToCloudinary(imageUri, 'assignment-attachments'),
         );
+        completedAttachments += 1;
+        setActionProgress({
+          action: 'Creating assignment',
+          status: `Uploading attachment ${completedAttachments} of ${attachmentCount}...`,
+          progress:
+            15 + Math.round((completedAttachments / attachmentCount) * 45),
+        });
       }
       if (selectedFile) {
         const uploadResult = await uploadFileToFirebaseClient(
@@ -482,12 +504,24 @@ const CreateAssignmentModal = ({
         );
         if (uploadResult.success && uploadResult.data) {
           attachmentUrls.push(uploadResult.data.permanentUrl);
+          completedAttachments += 1;
+          setActionProgress({
+            action: 'Creating assignment',
+            status: `Uploading attachment ${completedAttachments} of ${attachmentCount}...`,
+            progress:
+              15 + Math.round((completedAttachments / attachmentCount) * 45),
+          });
         } else {
           throw new Error(
             uploadResult.message || 'Could not upload the selected document.',
           );
         }
       }
+      setActionProgress({
+        action: 'Creating assignment',
+        status: 'Saving assignment details...',
+        progress: 75,
+      });
       const result = await createAssignment(courseId, {
         title: title.trim(),
         dueDate: safeToISOString(date) ?? new Date().toISOString(),
@@ -504,9 +538,21 @@ const CreateAssignmentModal = ({
         setSelectedFile(null);
         setSelectedImages([]);
         setDate(new Date());
-        if (onRefresh) onRefresh();
+        setActionProgress({
+          action: 'Creating assignment',
+          status: 'Refreshing course information...',
+          progress: 90,
+        });
+        await onRefresh?.();
+        completed = true;
+        setActionProgress({
+          action: 'Creating assignment',
+          status: 'Assignment created successfully.',
+          progress: 100,
+        });
         onClose();
       } else {
+        setActionProgress(null);
         Toast.show({
           type: 'error',
           text1: 'Creation Failed',
@@ -514,6 +560,7 @@ const CreateAssignmentModal = ({
         });
       }
     } catch (error: any) {
+      setActionProgress(null);
       Toast.show({
         type: 'error',
         text1: 'System Error',
@@ -523,83 +570,85 @@ const CreateAssignmentModal = ({
     } finally {
       setIsSaving(false);
       setIsUploadingMedia(false);
+      if (!completed) setActionProgress(null);
     }
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
-      <View style={CourseActionStyles.modalOverlay}>
-        <View
-          style={[
-            CourseActionStyles.assignmentModalContent,
-            { backgroundColor: colors.backgroundSecondary },
-          ]}
-        >
-          <View style={CourseActionStyles.sheetGrabber} />
-          <ScrollView showsVerticalScrollIndicator={false}>
-            <Text
-              style={[
-                CourseActionStyles.modalTitle,
-                { color: colors.textDarker },
-              ]}
-            >
-              Create New Assignment
-            </Text>
-
-            <TextInput
-              style={[
-                CourseActionStyles.input,
-                { color: colors.text, borderColor: colors.border },
-              ]}
-              placeholder="Assignment Title (e.g. Mid-term Project)"
-              value={title}
-              multiline
-              onChangeText={setTitle}
-              placeholderTextColor={colors.inputTextHolder}
-            />
-            {/* Submission Info Input Field */}
-            <Text style={[CourseActionStyles.label, { color: colors.text }]}>
-              Submission Routing Instructions:
-            </Text>
-            <TextInput
-              style={[
-                CourseActionStyles.input,
-                { color: colors.text, borderColor: colors.border },
-              ]}
-              placeholder="e.g. Submit to your course rep"
-              value={submissionInfo}
-              onChangeText={setSubmissionInfo}
-              placeholderTextColor={colors.inputTextHolder}
-            />
-
-            <View style={{ position: 'relative' }}>
-              <TouchableOpacity
+    <>
+      <Modal visible={visible} animationType="slide" transparent>
+        <View style={CourseActionStyles.modalOverlay}>
+          <View
+            style={[
+              CourseActionStyles.assignmentModalContent,
+              { backgroundColor: colors.backgroundSecondary },
+            ]}
+          >
+            <View style={CourseActionStyles.sheetGrabber} />
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <Text
                 style={[
-                  CourseActionStyles.dateSelector,
-                  { backgroundColor: colors.btnColor },
+                  CourseActionStyles.modalTitle,
+                  { color: colors.textDarker },
                 ]}
-                onPress={() => setOpen(true)}
               >
-                <MaterialIcons
-                  name="calendar-month"
-                  size={20}
-                  color={colors.btnTextColor}
-                />
-                <Text
+                Create New Assignment
+              </Text>
+
+              <TextInput
+                style={[
+                  CourseActionStyles.input,
+                  { color: colors.text, borderColor: colors.border },
+                ]}
+                placeholder="Assignment Title (e.g. Mid-term Project)"
+                value={title}
+                multiline
+                onChangeText={setTitle}
+                placeholderTextColor={colors.inputTextHolder}
+              />
+              {/* Submission Info Input Field */}
+              <Text style={[CourseActionStyles.label, { color: colors.text }]}>
+                Submission Routing Instructions:
+              </Text>
+              <TextInput
+                style={[
+                  CourseActionStyles.input,
+                  { color: colors.text, borderColor: colors.border },
+                ]}
+                placeholder="e.g. Submit to your course rep"
+                value={submissionInfo}
+                onChangeText={setSubmissionInfo}
+                placeholderTextColor={colors.inputTextHolder}
+              />
+
+              <View style={{ position: 'relative' }}>
+                <TouchableOpacity
                   style={[
-                    CourseActionStyles.dateText,
-                    { color: colors.btnTextColor },
+                    CourseActionStyles.dateSelector,
+                    { backgroundColor: colors.btnColor },
                   ]}
+                  onPress={() => setOpen(true)}
                 >
-                  Due: {date.toLocaleDateString()} ·{' '}
-                  {date.toLocaleTimeString([], {
-                    hour: 'numeric',
-                    minute: '2-digit',
-                  })}
-                </Text>
-              </TouchableOpacity>
-              {Platform.OS === 'web'
-                ? React.createElement('input', {
+                  <MaterialIcons
+                    name="calendar-month"
+                    size={20}
+                    color={colors.btnTextColor}
+                  />
+                  <Text
+                    style={[
+                      CourseActionStyles.dateText,
+                      { color: colors.btnTextColor },
+                    ]}
+                  >
+                    Due: {date.toLocaleDateString()} ·{' '}
+                    {date.toLocaleTimeString([], {
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    })}
+                  </Text>
+                </TouchableOpacity>
+                {Platform.OS === 'web' ? (
+                  React.createElement('input', {
                     type: 'datetime-local',
                     value: toLocalDateTimeInputValue(date),
                     min: toLocalDateTimeInputValue(new Date()),
@@ -619,174 +668,190 @@ const CreateAssignmentModal = ({
                       cursor: 'pointer',
                     },
                   })
-                : (
-                    <DatePicker
-                      modal
-                      open={open}
-                      date={date}
-                      mode="datetime"
-                      minimumDate={new Date()}
-                      onConfirm={datei => {
-                        setOpen(false);
-                        setDate(datei);
-                      }}
-                      onCancel={() => setOpen(false)}
-                    />
-                  )}
-            </View>
-
-            {/* Fixed Submission Mode View */}
-            <Text style={[CourseActionStyles.label, { color: colors.text }]}>
-              Submission Method:
-            </Text>
-            <Text
-              style={[
-                CourseActionStyles.methodBtnText,
-                { color: colors.primary },
-              ]}
-            >
-              Physical Submission Only
-            </Text>
-
-            {/* Asset Attachment Actions Panel */}
-            <Text style={[CourseActionStyles.label, { color: colors.text }]}>
-              Attachment Brief (Optional):
-            </Text>
-            <View style={{ flexDirection: 'row', gap: 10, marginBottom: 15 }}>
-              <TouchableOpacity
-                style={[
-                  CourseActionStyles.filePickerBtn,
-                  { borderColor: colors.primary },
-                ]}
-                onPress={handlePickFile}
-              >
-                <MaterialIcons
-                  name="insert-drive-file"
-                  size={18}
-                  color={colors.primary}
-                />
-                <Text
-                  style={[
-                    CourseActionStyles.filePickerText,
-                    { color: colors.primary },
-                  ]}
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                >
-                  {selectedFile?.name || 'Pick Document'}
-                </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[
-                  CourseActionStyles.filePickerBtn,
-                  { borderColor: colors.primary },
-                ]}
-                onPress={handlePickImage}
-              >
-                <MaterialIcons name="image" size={18} color={colors.primary} />
-                <Text
-                  style={[
-                    CourseActionStyles.filePickerText,
-                    { color: colors.primary },
-                  ]}
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                >
-                  Add Images {selectedImages.length ? `(${selectedImages.length}/5)` : ''}
-                </Text>
-              </TouchableOpacity>
-            </View>
-            {selectedImages.length > 0 && (
-              <View
-                style={{
-                  flexDirection: 'row',
-                  flexWrap: 'wrap',
-                  gap: 10,
-                  marginBottom: 15,
-                }}
-              >
-                {selectedImages.map((uri, index) => (
-                  <View
-                    key={`${uri}-${index}`}
-                    style={{ width: 76, height: 76, position: 'relative' }}
-                  >
-                    <Image
-                      source={{ uri }}
-                      style={{
-                        width: 76,
-                        height: 76,
-                        borderRadius: 10,
-                        backgroundColor: colors.border,
-                      }}
-                      accessibilityLabel={`Assignment image ${index + 1}`}
-                    />
-                    <TouchableOpacity
-                      onPress={() =>
-                        setSelectedImages(images =>
-                          images.filter(
-                            (_, imageIndex) => imageIndex !== index,
-                          ),
-                        )
-                      }
-                      disabled={isSaving}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Remove assignment image ${index + 1}`}
-                      style={{
-                        position: 'absolute',
-                        top: -6,
-                        right: -6,
-                        width: 24,
-                        height: 24,
-                        borderRadius: 12,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        backgroundColor: colors.primary,
-                      }}
-                    >
-                      <MaterialIcons name="close" size={16} color="#fff" />
-                    </TouchableOpacity>
-                  </View>
-                ))}
+                ) : (
+                  <DatePicker
+                    modal
+                    open={open}
+                    date={date}
+                    mode="datetime"
+                    minimumDate={new Date()}
+                    onConfirm={datei => {
+                      setOpen(false);
+                      setDate(datei);
+                    }}
+                    onCancel={() => setOpen(false)}
+                  />
+                )}
               </View>
-            )}
 
-            <View style={CourseActionStyles.modalActions}>
-              <TouchableOpacity
+              {/* Fixed Submission Mode View */}
+              <Text style={[CourseActionStyles.label, { color: colors.text }]}>
+                Submission Method:
+              </Text>
+              <Text
                 style={[
-                  CourseActionStyles.cancelBtn,
-                  { borderColor: colors.primary },
+                  CourseActionStyles.methodBtnText,
+                  { color: colors.primary },
                 ]}
-                onPress={onClose}
-                disabled={isSaving || isUploadingMedia}
               >
-                <Text
+                Physical Submission Only
+              </Text>
+
+              {/* Asset Attachment Actions Panel */}
+              <Text style={[CourseActionStyles.label, { color: colors.text }]}>
+                Attachment Brief (Optional):
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 10, marginBottom: 15 }}>
+                <TouchableOpacity
                   style={[
-                    CourseActionStyles.cancelBtnText,
-                    { color: colors.primary },
+                    CourseActionStyles.filePickerBtn,
+                    { borderColor: colors.primary },
                   ]}
+                  onPress={handlePickFile}
                 >
-                  Cancel
-                </Text>
-              </TouchableOpacity>
-              <CustomButton
-                title={
-                  isUploadingMedia
-                    ? 'Uploading Asset...'
-                    : isSaving
-                      ? 'Creating...'
-                      : 'Add Assignment'
-                }
-                onPress={handleCreate}
-                disabled={isSaving}
-                isLoading={isSaving}
-                style={CourseActionStyles.saveBtn}
-              />
-            </View>
-          </ScrollView>
+                  <MaterialIcons
+                    name="insert-drive-file"
+                    size={18}
+                    color={colors.primary}
+                  />
+                  <Text
+                    style={[
+                      CourseActionStyles.filePickerText,
+                      { color: colors.primary },
+                    ]}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                  >
+                    {selectedFile?.name || 'Pick Document'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    CourseActionStyles.filePickerBtn,
+                    { borderColor: colors.primary },
+                  ]}
+                  onPress={handlePickImage}
+                >
+                  <MaterialIcons
+                    name="image"
+                    size={18}
+                    color={colors.primary}
+                  />
+                  <Text
+                    style={[
+                      CourseActionStyles.filePickerText,
+                      { color: colors.primary },
+                    ]}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                  >
+                    Add Images{' '}
+                    {selectedImages.length
+                      ? `(${selectedImages.length}/5)`
+                      : ''}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+              {selectedImages.length > 0 && (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    flexWrap: 'wrap',
+                    gap: 10,
+                    marginBottom: 15,
+                  }}
+                >
+                  {selectedImages.map((uri, index) => (
+                    <View
+                      key={`${uri}-${index}`}
+                      style={{ width: 76, height: 76, position: 'relative' }}
+                    >
+                      <Image
+                        source={{ uri }}
+                        style={{
+                          width: 76,
+                          height: 76,
+                          borderRadius: 10,
+                          backgroundColor: colors.border,
+                        }}
+                        accessibilityLabel={`Assignment image ${index + 1}`}
+                      />
+                      <TouchableOpacity
+                        onPress={() =>
+                          setSelectedImages(images =>
+                            images.filter(
+                              (_, imageIndex) => imageIndex !== index,
+                            ),
+                          )
+                        }
+                        disabled={isSaving}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Remove assignment image ${index + 1}`}
+                        style={{
+                          position: 'absolute',
+                          top: -6,
+                          right: -6,
+                          width: 24,
+                          height: 24,
+                          borderRadius: 12,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: colors.primary,
+                        }}
+                      >
+                        <MaterialIcons name="close" size={16} color="#fff" />
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              <View style={CourseActionStyles.modalActions}>
+                <TouchableOpacity
+                  style={[
+                    CourseActionStyles.cancelBtn,
+                    { borderColor: colors.primary },
+                  ]}
+                  onPress={onClose}
+                  disabled={isSaving || isUploadingMedia}
+                >
+                  <Text
+                    style={[
+                      CourseActionStyles.cancelBtnText,
+                      { color: colors.primary },
+                    ]}
+                  >
+                    Cancel
+                  </Text>
+                </TouchableOpacity>
+                <CustomButton
+                  title={
+                    isUploadingMedia
+                      ? 'Uploading Asset...'
+                      : isSaving
+                        ? 'Creating...'
+                        : 'Add Assignment'
+                  }
+                  onPress={handleCreate}
+                  disabled={isSaving}
+                  isLoading={isSaving}
+                  style={CourseActionStyles.saveBtn}
+                />
+              </View>
+            </ScrollView>
+          </View>
         </View>
-      </View>
-    </Modal>
+      </Modal>
+      {actionProgress && (
+        <ActionProgressModal
+          action={actionProgress.action}
+          status={actionProgress.status}
+          progress={actionProgress.progress}
+          onComplete={() => setActionProgress(null)}
+        />
+      )}
+    </>
   );
 };
 export const AddExceptionModal = ({
@@ -1105,6 +1170,11 @@ export const RenderContents = ({
   const [contents, setContents] = useState<string[]>(
     course?.courseContents || [],
   );
+  const [actionProgress, setActionProgress] = useState<{
+    action: string;
+    status: string;
+    progress: number;
+  } | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalVisible, setModalVisible] = useState(false);
@@ -1122,6 +1192,10 @@ export const RenderContents = ({
     topicName: string;
   } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  useEffect(() => {
+    setContents(course?.courseContents || []);
+  }, [course?.courseContents]);
 
   if (!course) {
     console.log('Course details missing.');
@@ -1157,6 +1231,7 @@ export const RenderContents = ({
 
       if (result.success) {
         setContents(contents.filter((_, i) => i !== index));
+        await onRefresh();
         setDeleteModalVisible(false);
         setSelectedCourseContent(null);
         Toast.show({
@@ -1190,40 +1265,71 @@ export const RenderContents = ({
       return;
     }
 
-    let result;
-    if (editingIndex !== null) {
-      result = await updateCourseContent(
-        course.courseId,
-        editingIndex,
-        currentText,
-      );
-    } else {
-      result = await createCourseContent(course.courseId, currentText);
-    }
+    const isEditing = editingIndex !== null;
+    setActionProgress({
+      action: isEditing ? 'Updating course content' : 'Creating course content',
+      status: 'Saving course content...',
+      progress: 15,
+    });
+    let completed = false;
+    try {
+      const result = isEditing
+        ? await updateCourseContent(course.courseId, editingIndex, currentText)
+        : await createCourseContent(course.courseId, currentText);
 
-    if (result.success) {
-      setContents(
-        result.data ||
-          (editingIndex !== null
-            ? contents.map((t, idx) => (idx === editingIndex ? currentText : t))
-            : [...contents, currentText]),
-      );
+      if (!result.success) {
+        setActionProgress(null);
+        Toast.show({
+          type: 'error',
+          text1: 'Sync Error',
+          text2: result.error,
+          position: 'bottom',
+          bottomOffset: insets.bottom || 20,
+        });
+        return;
+      }
+
+      setActionProgress({
+        action: isEditing ? 'Updating course content' : 'Creating course content',
+        status: 'Refreshing course information...',
+        progress: 78,
+      });
+      await onRefresh();
+      if (Array.isArray(result.data)) setContents(result.data);
+      else if (isEditing) {
+        setContents(current =>
+          current.map((topic, index) =>
+            index === editingIndex ? currentText : topic,
+          ),
+        );
+      } else {
+        setContents(current => [...current, currentText]);
+      }
 
       setModalVisible(false);
+      completed = true;
+      setActionProgress({
+        action: isEditing ? 'Updating course content' : 'Creating course content',
+        status: isEditing ? 'Course content updated.' : 'Course content created.',
+        progress: 100,
+      });
       Toast.show({
         type: 'success',
-        text1: editingIndex !== null ? 'Topic Updated' : 'Topic Added',
+        text1: isEditing ? 'Topic Updated' : 'Topic Added',
         position: 'bottom',
         bottomOffset: insets.bottom || 20,
       });
-    } else {
+    } catch (error: any) {
+      setActionProgress(null);
       Toast.show({
         type: 'error',
-        text1: 'Sync Error',
-        text2: result.error,
+        text1: 'Course Content Failed',
+        text2: error?.message || 'Could not save course content.',
         position: 'bottom',
         bottomOffset: insets.bottom || 20,
       });
+    } finally {
+      if (!completed) setActionProgress(null);
     }
   };
 
@@ -1417,6 +1523,14 @@ export const RenderContents = ({
         continueText="Delete"
         loading={isDeleting}
       />
+      {actionProgress && (
+        <ActionProgressModal
+          action={actionProgress.action}
+          status={actionProgress.status}
+          progress={actionProgress.progress}
+          onComplete={() => setActionProgress(null)}
+        />
+      )}
     </View>
   );
 };
@@ -1424,9 +1538,6 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
   course,
   onRefresh,
 }) => {
-  if (!course) {
-    return null;
-  }
   const currentUser = useAppSelector((state: any) => state.user);
   const userRole = currentUser?.usertype;
   const { colors } = useTheme();
@@ -1438,10 +1549,18 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
   const [uploadTitleInput, setUploadTitleInput] = useState('');
   const [selectedFile, setSelectedFile] = useState<any>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [actionProgress, setActionProgress] = useState<{
+    action: string;
+    status: string;
+    progress: number;
+  } | null>(null);
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
   const [selectedResource, setSelectedResource] =
     useState<CourseResource | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  if (!course) {
+    return null;
+  }
 
   const shouldShowSearch = userRole !== 'student';
 
@@ -1506,12 +1625,18 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
   const handleConfirmUpload = async () => {
     if (!selectedFile) return;
 
+    setActionProgress({
+      action: 'Uploading course material',
+      status: 'Preparing your file...',
+      progress: 10,
+    });
+    let completed = false;
     try {
       setIsUploading(true);
-      Toast.show({
-        type: 'info',
-        text1: 'Uploading to Upstash Blob...',
-        position: 'bottom',
+      setActionProgress({
+        action: 'Uploading course material',
+        status: 'Uploading file and saving course material...',
+        progress: 55,
       });
       const apiResult = await saveCourseMaterial(course.courseId, {
         resourceTitle:
@@ -1520,8 +1645,9 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
           uri: selectedFile.uri,
           name: selectedFile.name || 'course-material',
           type:
+            selectedFile.type ||
             selectedFile.mimeType ||
-            mimeFromUri(selectedFile.uri, 'file'),
+            'application/octet-stream',
         },
       });
       if (apiResult.success) {
@@ -1532,11 +1658,23 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
         setIsUploadModalVisible(false);
         setSelectedFile(null);
         setUploadTitleInput('');
-        onRefresh();
+        setActionProgress({
+          action: 'Uploading course material',
+          status: 'Refreshing course information...',
+          progress: 88,
+        });
+        await onRefresh();
+        completed = true;
+        setActionProgress({
+          action: 'Uploading course material',
+          status: 'Course material uploaded successfully.',
+          progress: 100,
+        });
       } else {
         throw new Error(apiResult.error || 'Backend synchronization failed.');
       }
     } catch (err: any) {
+      setActionProgress(null);
       Toast.show({
         type: 'error',
         text1: 'Upload Failed',
@@ -1544,6 +1682,7 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
       });
     } finally {
       setIsUploading(false);
+      if (!completed) setActionProgress(null);
     }
   };
   const handleDownload = async (url: string, fileName: string) => {
@@ -1597,7 +1736,7 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
         Toast.show({ type: 'success', text1: 'Material Deleted Successfully' });
         setDeleteModalVisible(false);
         setSelectedResource(null);
-        onRefresh();
+        await onRefresh();
       } else {
         throw new Error(apiResult.error || 'Backend failed to delete asset.');
       }
@@ -1889,14 +2028,24 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
         continueText="Delete"
         loading={isDeleting}
       />
+      {actionProgress && (
+        <ActionProgressModal
+          action={actionProgress.action}
+          status={actionProgress.status}
+          progress={actionProgress.progress}
+          onComplete={() => setActionProgress(null)}
+        />
+      )}
     </View>
   );
 };
-export const RenderAssignments = ({ course }: { course: Course | null }) => {
-  if (!course) {
-    console.log('Course details missing.');
-    return null;
-  }
+export const RenderAssignments = ({
+  course,
+  onCourseRefresh,
+}: {
+  course: Course | null;
+  onCourseRefresh?: () => Promise<void>;
+}) => {
   const { colors } = useTheme();
   const user = useAppSelector(state => state.user);
   const userRole = user?.usertype;
@@ -1913,6 +2062,13 @@ export const RenderAssignments = ({ course }: { course: Course | null }) => {
     title: string;
   } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  useEffect(() => {
+    setLocalAssignments(course?.assignments || []);
+  }, [course?.assignments]);
+  if (!course) {
+    console.log('Course details missing.');
+    return null;
+  }
 
   const shouldShowSearch = !(userRole === 'student' || false);
   const filteredData = localAssignments.filter(
@@ -1943,8 +2099,11 @@ export const RenderAssignments = ({ course }: { course: Course | null }) => {
   };
   const onRefresh = async () => {
     setRefreshing(true);
-    await fetchAssignments();
-    setRefreshing(false);
+    try {
+      await Promise.all([fetchAssignments(), onCourseRefresh?.()]);
+    } finally {
+      setRefreshing(false);
+    }
   };
   const handleAssignmentDeletePress = (
     assignmentId: string,
@@ -1970,7 +2129,7 @@ export const RenderAssignments = ({ course }: { course: Course | null }) => {
         });
         setDeleteModalVisible(false);
         setSelectedAssignment(null);
-        if (onRefresh) onRefresh();
+        await onRefresh();
       } else {
         Toast.show({
           type: 'error',

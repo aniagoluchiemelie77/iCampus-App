@@ -5,7 +5,7 @@ import React, {
   useMemo,
   useRef,
 } from 'react';
-import { View, Text, TouchableOpacity, Modal } from 'react-native';
+import { View, Text, TouchableOpacity, Modal, StyleSheet } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
@@ -13,6 +13,7 @@ import Toast from 'react-native-toast-message';
 import { Course, Lecture } from '../types/firebase';
 import { useAppSelector } from '../hooks/hooks';
 import { CustomButton } from '../assets/components/AppUIComponents';
+import { ActionProgressModal } from '../components/ActionProgressModal';
 import {
   RenderViewLectureSchedule,
   AddExceptionModal,
@@ -78,6 +79,11 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
   );
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [scheduledLecture, setScheduledLecture] = useState<any | null>(null);
+  const [actionProgress, setActionProgress] = useState<{
+    action: string;
+    status: string;
+    progress: number;
+  } | null>(null);
   const [tests, setTests] = useState<any[]>([]);
   const [activeTest, setActiveTest] = useState<any | null>(null);
   const [hasSubmitted, setHasSubmitted] = useState(false);
@@ -397,6 +403,11 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
     async (lectureData: any) => {
       if (!course?.courseId) return;
       setLoading(true);
+      setActionProgress({
+        action: 'Creating lecture',
+        status: 'Saving lecture schedule...',
+        progress: 18,
+      });
       try {
         const result = await createLectureSchedule(
           course.courseId,
@@ -404,8 +415,19 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
         );
         if (result.success && result.lecture) {
           setScheduledLecture(result.lecture);
-          setShowSuccessModal(true);
+          setActionProgress({
+            action: 'Creating lecture',
+            status: 'Refreshing course and lecture information...',
+            progress: 76,
+          });
+          await Promise.all([fetchCourseDetails(), handleFetchCourseLectures()]);
+          setActionProgress({
+            action: 'Creating lecture',
+            status: 'Lecture schedule created successfully.',
+            progress: 100,
+          });
         } else {
+          setActionProgress(null);
           Toast.show({
             type: 'error',
             text1: 'Scheduling Failed',
@@ -413,6 +435,7 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
           });
         }
       } catch (error: any) {
+        setActionProgress(null);
         Toast.show({
           type: 'error',
           text1: 'Network Error',
@@ -422,7 +445,7 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
         setLoading(false);
       }
     },
-    [course?.courseId],
+    [course?.courseId, fetchCourseDetails, handleFetchCourseLectures],
   );
 
   const handleDeleteLecture = useCallback(async (lectureId: string) => {
@@ -575,6 +598,34 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
   }, [activeTest, userRole, title]);
 
   const goBack = useCallback(() => navigation.goBack(), [navigation]);
+  const lectureStart = scheduledLecture?.startTime
+    ? new Date(scheduledLecture.startTime)
+    : null;
+  const lectureEnd = scheduledLecture?.endTime
+    ? new Date(scheduledLecture.endTime)
+    : null;
+  const lectureDateText =
+    lectureStart && !Number.isNaN(lectureStart.getTime())
+      ? lectureStart.toLocaleDateString(undefined, {
+          weekday: 'long',
+          month: 'long',
+          day: 'numeric',
+          year: 'numeric',
+        })
+      : 'Date saved to your schedule';
+  const lectureTimeText =
+    lectureStart &&
+    lectureEnd &&
+    !Number.isNaN(lectureStart.getTime()) &&
+    !Number.isNaN(lectureEnd.getTime())
+      ? `${lectureStart.toLocaleTimeString(undefined, {
+          hour: 'numeric',
+          minute: '2-digit',
+        })} – ${lectureEnd.toLocaleTimeString(undefined, {
+          hour: 'numeric',
+          minute: '2-digit',
+        })}`
+      : null;
 
   return (
     <SafeAreaView
@@ -595,7 +646,10 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
           />
         )}
         {title === 'Assignments' && (
-          <RenderAssignments course={currentCourse!} />
+          <RenderAssignments
+            course={currentCourse}
+            onCourseRefresh={fetchCourseDetails}
+          />
         )}
         {title === 'Exceptions' &&
           (userRole === 'lecturer' ? (
@@ -811,54 +865,117 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
         onSave={handleSaveException}
         isSaving={loading}
       />
+      {actionProgress && (
+        <ActionProgressModal
+          action={actionProgress.action}
+          status={actionProgress.status}
+          progress={actionProgress.progress}
+          onComplete={() => {
+            const showLectureSuccess =
+              actionProgress.action === 'Creating lecture' &&
+              !!scheduledLecture;
+            setActionProgress(null);
+            if (showLectureSuccess) setShowSuccessModal(true);
+          }}
+        />
+      )}
       <Modal visible={showSuccessModal} transparent animationType="slide">
-        <View style={CourseActionStyles.successOverlay}>
+        <View style={lectureSuccessUi.overlay}>
           <View
             style={[
-              CourseActionStyles.successBox,
-              { backgroundColor: colors.backgroundSecondary },
+              lectureSuccessUi.card,
+              {
+                backgroundColor: colors.backgroundSecondary,
+                borderColor: colors.border + '70',
+              },
             ]}
           >
-            <MaterialIcons
-              name="check-circle"
-              size={70}
-              color={colors.primary}
-            />
+            <View
+              style={[
+                lectureSuccessUi.iconBadge,
+                { backgroundColor: colors.primary + '18' },
+              ]}
+            >
+              <MaterialIcons name="event-available" size={34} color={colors.primary} />
+            </View>
+            <Text style={[lectureSuccessUi.eyebrow, { color: colors.primary }]}>
+              LECTURE SCHEDULED
+            </Text>
             <Text
               style={[
-                CourseActionStyles.successTitle,
+                lectureSuccessUi.title,
                 { color: colors.textDarker },
               ]}
             >
-              Lecture Schedule Set!
+              You’re ready to teach
             </Text>
             <Text
-              style={[CourseActionStyles.successText, { color: colors.text }]}
+              style={[lectureSuccessUi.subtitle, { color: colors.text }]}
             >
-              {scheduledLecture?.topicName} has been successfully added to the
-              schedule.
+              Your lecture has been added to the course schedule.
             </Text>
+            <View
+              style={[
+                lectureSuccessUi.detailsCard,
+                { backgroundColor: colors.background, borderColor: colors.border + '60' },
+              ]}
+            >
+              <View style={lectureSuccessUi.detailRow}>
+                <View style={[lectureSuccessUi.detailIcon, { backgroundColor: colors.primary + '14' }]}>
+                  <MaterialIcons name="menu-book" size={18} color={colors.primary} />
+                </View>
+                <View style={lectureSuccessUi.detailCopy}>
+                  <Text style={[lectureSuccessUi.detailLabel, { color: colors.text }]}>TOPIC</Text>
+                  <Text style={[lectureSuccessUi.detailValue, { color: colors.textDarker }]}>
+                    {scheduledLecture?.topicName || 'Course lecture'}
+                  </Text>
+                </View>
+              </View>
+              <View style={[lectureSuccessUi.separator, { backgroundColor: colors.border + '60' }]} />
+              <View style={lectureSuccessUi.detailRow}>
+                <View style={[lectureSuccessUi.detailIcon, { backgroundColor: colors.primary + '14' }]}>
+                  <MaterialIcons name="calendar-month" size={18} color={colors.primary} />
+                </View>
+                <View style={lectureSuccessUi.detailCopy}>
+                  <Text style={[lectureSuccessUi.detailLabel, { color: colors.text }]}>WHEN</Text>
+                  <Text style={[lectureSuccessUi.detailValue, { color: colors.textDarker }]}>
+                    {lectureDateText}
+                  </Text>
+                  {!!lectureTimeText && (
+                    <Text style={[lectureSuccessUi.detailMeta, { color: colors.text }]}>
+                      {lectureTimeText}
+                    </Text>
+                  )}
+                </View>
+              </View>
+              {scheduledLecture?.lectureType !== 'Online' && !!scheduledLecture?.location && (
+                <>
+                  <View style={[lectureSuccessUi.separator, { backgroundColor: colors.border + '60' }]} />
+                  <View style={lectureSuccessUi.detailRow}>
+                    <View style={[lectureSuccessUi.detailIcon, { backgroundColor: colors.primary + '14' }]}>
+                      <MaterialIcons name="place" size={18} color={colors.primary} />
+                    </View>
+                    <View style={lectureSuccessUi.detailCopy}>
+                      <Text style={[lectureSuccessUi.detailLabel, { color: colors.text }]}>VENUE</Text>
+                      <Text style={[lectureSuccessUi.detailValue, { color: colors.textDarker }]}>
+                        {scheduledLecture.location}
+                      </Text>
+                    </View>
+                  </View>
+                </>
+              )}
+            </View>
             {scheduledLecture?.lectureType === 'Online' && (
               <>
-                <Text
-                  style={[
-                    CourseActionStyles.linkSubtitle,
-                    { color: colors.text },
-                  ]}
-                >
-                  Share Meeting Link
-                </Text>
-                <View style={CourseActionStyles.linkRow}>
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      CourseActionStyles.linkText,
-                      { color: colors.text },
-                    ]}
-                  >
+                <View style={[lectureSuccessUi.meetingLink, { borderColor: colors.border }]}>
+                  <MaterialIcons name="videocam" size={18} color={colors.primary} />
+                  <Text numberOfLines={1} style={[lectureSuccessUi.meetingText, { color: colors.text }]}>
                     {scheduledLecture.location}
                   </Text>
                   <TouchableOpacity
+                    style={[lectureSuccessUi.copyButton, { backgroundColor: colors.primary + '16' }]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Copy meeting link"
                     onPress={() => {
                       Clipboard.setString(scheduledLecture.location || '');
                       Toast.show({ type: 'success', text1: 'Link copied!' });
@@ -866,25 +983,180 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
                   >
                     <MaterialIcons
                       name="content-copy"
-                      size={20}
+                      size={18}
                       color={colors.primary}
-                      style={{ padding: 10 }}
                     />
                   </TouchableOpacity>
                 </View>
               </>
             )}
-            <CustomButton
-              title="Done"
-              style={CourseActionStyles.doneButton}
+            <TouchableOpacity
+              activeOpacity={0.85}
+              style={[lectureSuccessUi.primaryAction, { backgroundColor: colors.primary }]}
               onPress={() => {
                 setShowSuccessModal(false);
                 navigation.navigate('Home', { activeTab: 'classroom' });
               }}
-            />
+            >
+              <MaterialIcons name="done" size={20} color="#fff" />
+              <Text style={lectureSuccessUi.primaryActionText}>Back to Classroom</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              style={lectureSuccessUi.secondaryAction}
+              onPress={() => {
+                setShowSuccessModal(false);
+                navigation.navigate('CourseSubPage', {
+                  title: 'View Lecture Schedule',
+                  course,
+                  userRole,
+                });
+              }}
+            >
+              <Text style={[lectureSuccessUi.secondaryActionText, { color: colors.primary }]}>
+                View lecture schedule
+              </Text>
+              <MaterialIcons name="arrow-forward" size={17} color={colors.primary} />
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
     </SafeAreaView>
   );
 };
+
+const lectureSuccessUi = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(10, 18, 30, 0.68)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  card: {
+    width: '100%',
+    maxWidth: 450,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 28,
+    padding: 24,
+    alignItems: 'center',
+    elevation: 22,
+  },
+  iconBadge: {
+    width: 68,
+    height: 68,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  eyebrow: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1.6,
+  },
+  title: {
+    fontSize: 23,
+    fontWeight: '800',
+    textAlign: 'center',
+    marginTop: 6,
+  },
+  subtitle: {
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
+    marginTop: 7,
+    marginBottom: 18,
+  },
+  detailsCard: {
+    width: '100%',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 18,
+    paddingHorizontal: 14,
+    marginBottom: 16,
+  },
+  detailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 13,
+  },
+  detailIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  detailCopy: {
+    flex: 1,
+  },
+  detailLabel: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1.1,
+    marginBottom: 3,
+    opacity: 0.7,
+  },
+  detailValue: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  detailMeta: {
+    fontSize: 12,
+    marginTop: 3,
+  },
+  separator: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 48,
+  },
+  meetingLink: {
+    width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 8,
+    marginBottom: 16,
+  },
+  meetingText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    marginHorizontal: 8,
+  },
+  copyButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryAction: {
+    width: '100%',
+    minHeight: 50,
+    borderRadius: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+  },
+  primaryActionText: {
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  secondaryAction: {
+    minHeight: 42,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    marginTop: 6,
+    paddingHorizontal: 12,
+  },
+  secondaryActionText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+});

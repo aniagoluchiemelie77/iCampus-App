@@ -41,6 +41,8 @@ import {
 } from '../components/FormKit';
 import { useMediaPicker } from '../hooks/useMediaPicker';
 import { saveCourseAssessment } from '../api/localPostApis';
+import { getCourseDetails } from '../api/localGetApis';
+import { ActionProgressModal } from '../components/ActionProgressModal';
 import { safeParseDate } from '../utils/dateFormatter';
 import {
   extractAssessmentQuestions,
@@ -124,11 +126,17 @@ export const CreateAssessmentScreen = ({ route, navigation }: Props) => {
   const [picker, setPicker] = useState<PickerState>(null);
   const [extracting, setExtracting] = useState<string | null>(null);
   const [saving, setSaving] = useState<'draft' | 'publish' | null>(null);
+  const [actionProgress, setActionProgress] = useState<{
+    action: string;
+    status: string;
+    progress: number;
+  } | null>(null);
   const [focused, setFocused] = useState<FieldTarget | null>(null);
   const [showUploadSheet, setShowUploadSheet] = useState(false);
   const selectionRef = useRef({ start: 0, end: 0 });
   const dirtyRef = useRef(false);
   const leavingRef = useRef(false);
+  const leaveAfterProgressRef = useRef(false);
 
   const markDirty = () => {
     dirtyRef.current = true;
@@ -512,18 +520,43 @@ export const CreateAssessmentScreen = ({ route, navigation }: Props) => {
 
   const persist = async (isPublished: boolean) => {
     setSaving(isPublished ? 'publish' : 'draft');
+    setActionProgress({
+      action: isPublished ? 'Publishing assessment' : 'Saving assessment draft',
+      status: 'Saving assessment and questions...',
+      progress: 18,
+    });
     try {
       const result = await saveCourseAssessment(
         course.courseId,
         buildPayload(isPublished),
       );
       if (!result.success) {
+        setActionProgress(null);
         Toast.show({
           type: 'error',
           text1: 'Save failed',
           text2: result.error || 'Check your connection and try again.',
         });
         return;
+      }
+      setActionProgress({
+        action: isPublished
+          ? 'Publishing assessment'
+          : 'Saving assessment draft',
+        status: 'Refreshing course information...',
+        progress: 78,
+      });
+      const courseResult = await getCourseDetails({
+        courseId: course.courseId,
+      });
+      if (!courseResult.success || !courseResult.course) {
+        Toast.show({
+          type: 'error',
+          text1: 'Course Refresh Failed',
+          text2:
+            courseResult.message ||
+            'The assessment was saved, but course details could not be refreshed.',
+        });
       }
       const data: any = (result as any).data;
       const id = data?.id || data?._id || data?.assessmentId;
@@ -536,10 +569,24 @@ export const CreateAssessmentScreen = ({ route, navigation }: Props) => {
       });
       if (isPublished) {
         leavingRef.current = true;
-        navigation.goBack();
+        leaveAfterProgressRef.current = true;
       }
+      setActionProgress({
+        action: isPublished
+          ? 'Publishing assessment'
+          : 'Saving assessment draft',
+        status: isPublished
+          ? 'Assessment published successfully.'
+          : 'Assessment draft saved.',
+        progress: 100,
+      });
     } catch (error: any) {
-      Toast.show({ type: 'error', text1: 'Network error', text2: error?.message });
+      setActionProgress(null);
+      Toast.show({
+        type: 'error',
+        text1: 'Network error',
+        text2: error?.message,
+      });
     } finally {
       setSaving(null);
     }
@@ -1132,6 +1179,20 @@ export const CreateAssessmentScreen = ({ route, navigation }: Props) => {
           display="default"
           minimumDate={picker.mode === 'date' ? new Date() : undefined}
           onChange={onPickerChange}
+        />
+      )}
+      {actionProgress && (
+        <ActionProgressModal
+          action={actionProgress.action}
+          status={actionProgress.status}
+          progress={actionProgress.progress}
+          onComplete={() => {
+            setActionProgress(null);
+            if (leaveAfterProgressRef.current) {
+              leaveAfterProgressRef.current = false;
+              navigation.goBack();
+            }
+          }}
         />
       )}
     </SafeAreaView>
