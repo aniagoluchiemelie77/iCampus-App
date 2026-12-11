@@ -1580,7 +1580,15 @@ export const fetchAllAssignments = async (courseId: string): Promise<ApiResponse
     if (!response.ok) {
       return { success: false, error: result.message || 'Failed to fetch assignments.' };
     }
-    return { success: true, data: result.assignments };
+    const assignments = Array.isArray(result)
+      ? result
+      : Array.isArray(result.assignments)
+        ? result.assignments
+        : null;
+    if (!assignments) {
+      return { success: false, error: 'Invalid assignment response.' };
+    }
+    return { success: true, data: assignments };
   } catch (error: any) {
     return { success: false, error: error.message || 'Network error occurred.' };
   }

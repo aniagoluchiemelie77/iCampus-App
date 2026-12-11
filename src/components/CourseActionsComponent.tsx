@@ -468,6 +468,7 @@ const WebDateTimePickerModal = ({
             style={[
               CourseActionStyles.webPickerTitle,
               { color: colors.textDarker },
+              { paddingBottom: 12 },
             ]}
           >
             {title}
@@ -531,16 +532,10 @@ const attendanceOverview = (
   const excusedCount = Number(item?.excusedCount) || 0;
   const held = Number(lecturesHeld) || 0;
 
-  if (
-    held > 0 &&
-    excusedCount > 0 &&
-    Number.isFinite(presentCount)
-  ) {
+  if (held > 0 && excusedCount > 0 && Number.isFinite(presentCount)) {
     const eligibleLectures = Math.max(held - excusedCount, 0);
     const percentage =
-      eligibleLectures > 0
-        ? (presentCount / eligibleLectures) * 100
-        : 100;
+      eligibleLectures > 0 ? (presentCount / eligibleLectures) * 100 : 100;
     return {
       percentage: Math.min(100, Math.max(0, percentage)),
       excusedCount,
@@ -563,9 +558,7 @@ const CreateAssignmentModal = ({
   colors,
 }: CreateAssignmentProps) => {
   const [title, setTitle] = useState('');
-  const [submissionInfo, setSubmissionInfo] = useState(
-    'Submit to your course rep',
-  );
+  const [submissionInfo, setSubmissionInfo] = useState('Submit in-person');
   const [date, setDate] = useState(new Date());
   const [open, setOpen] = useState(false);
   const [selectedFile, setSelectedFile] = useState<{
@@ -632,6 +625,11 @@ const CreateAssignmentModal = ({
     let completed = false;
     try {
       const attachmentUrls: string[] = [];
+      const assignmentAttachments: Array<{
+        url: string;
+        type: 'image' | 'file';
+        fileName: string;
+      }> = [];
       setIsUploadingMedia(selectedImages.length > 0 || !!selectedFile);
       const attachmentCount = selectedImages.length + (selectedFile ? 1 : 0);
       const files = [
@@ -656,16 +654,14 @@ const CreateAssignmentModal = ({
           status: `Uploading ${attachmentCount} attachment${attachmentCount === 1 ? '' : 's'} to secure storage...`,
           progress: 30,
         });
-        const uploadResult = await uploadAssignmentAttachments(
-          courseId,
-          files,
-        );
+        const uploadResult = await uploadAssignmentAttachments(courseId, files);
         if (!uploadResult.success) {
           throw new Error(
             uploadResult.error || 'Could not upload the selected attachments.',
           );
         }
         attachmentUrls.push(...uploadResult.urls);
+        assignmentAttachments.push(...uploadResult.attachments);
       }
       setActionProgress({
         action: 'Creating assignment',
@@ -678,13 +674,17 @@ const CreateAssignmentModal = ({
         submissionMethod: 'Physical',
         submissionInfo: submissionInfo.trim(),
         ...(attachmentUrls.length
-          ? { fileUrl: attachmentUrls[0], fileUrls: attachmentUrls }
+          ? {
+              fileUrl: attachmentUrls[0],
+              fileUrls: attachmentUrls,
+              attachments: assignmentAttachments,
+            }
           : {}),
       });
       if (result.success) {
         Toast.show({ type: 'success', text1: 'Assignment Posted' });
         setTitle('');
-        setSubmissionInfo('Submit to your course rep');
+        setSubmissionInfo('Submit in-person');
         setSelectedFile(null);
         setSelectedImages([]);
         setDate(new Date());
@@ -732,10 +732,7 @@ const CreateAssignmentModal = ({
         transparent
         onRequestClose={onClose}
       >
-        <Pressable
-          style={CourseActionStyles.modalOverlay}
-          onPress={onClose}
-        >
+        <Pressable style={CourseActionStyles.modalOverlay} onPress={onClose}>
           <Pressable
             style={[
               CourseActionStyles.assignmentModalContent,
@@ -1443,7 +1440,9 @@ export const RenderContents = ({
       }
 
       setActionProgress({
-        action: isEditing ? 'Updating course content' : 'Creating course content',
+        action: isEditing
+          ? 'Updating course content'
+          : 'Creating course content',
         status: 'Refreshing course information...',
         progress: 78,
       });
@@ -1462,8 +1461,12 @@ export const RenderContents = ({
       setModalVisible(false);
       completed = true;
       setActionProgress({
-        action: isEditing ? 'Updating course content' : 'Creating course content',
-        status: isEditing ? 'Course content updated.' : 'Course content created.',
+        action: isEditing
+          ? 'Updating course content'
+          : 'Creating course content',
+        status: isEditing
+          ? 'Course content updated.'
+          : 'Course content created.',
         progress: 100,
       });
       Toast.show({
@@ -2243,7 +2246,7 @@ export const RenderAssignments = ({
   const fetchAssignments = async () => {
     try {
       const response = await fetchAllAssignments(course.courseId);
-      if (response.success) {
+      if (response.success && Array.isArray(response.data)) {
         setLocalAssignments(response.data);
       }
     } catch (error) {
@@ -2395,7 +2398,7 @@ export const RenderAssignments = ({
                 >
                   <MaterialIcons
                     name="delete"
-                    color={colors.primary}
+                    color={colors.btnTextColor}
                     size={20}
                   />
                 </TouchableOpacity>

@@ -2017,6 +2017,11 @@ export const createAssignment = async (
     submissionInfo: string;
     fileUrl?: string;
     fileUrls?: string[];
+    attachments?: Array<{
+      url: string;
+      type: 'image' | 'file';
+      fileName: string;
+    }>;
   },
 ): Promise<ApiResponse> => {
   try {
@@ -2039,7 +2044,12 @@ export const createAssignment = async (
 export const uploadAssignmentAttachments = async (
   courseId: string,
   files: UploadFilePayload[],
-): Promise<{ success: boolean; urls: string[]; error?: string }> => {
+): Promise<{
+  success: boolean;
+  urls: string[];
+  attachments: Array<{ url: string; type: 'image' | 'file'; fileName: string }>;
+  error?: string;
+}> => {
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
     const formData = new FormData();
@@ -2061,14 +2071,27 @@ export const uploadAssignmentAttachments = async (
       return {
         success: false,
         urls: [],
+        attachments: [],
         error: result.message || 'Failed to upload assignment attachments.',
       };
     }
-    return { success: true, urls: result.urls };
+    const attachments = Array.isArray(result.attachments)
+      ? result.attachments.filter(
+          (attachment: any) =>
+            typeof attachment?.url === 'string' &&
+            typeof attachment?.fileName === 'string',
+        )
+      : result.urls.map((url: string, index: number) => ({
+          url,
+          type: 'file',
+          fileName: files[index]?.name || `Assignment attachment ${index + 1}`,
+        }));
+    return { success: true, urls: result.urls, attachments };
   } catch (error: any) {
     return {
       success: false,
       urls: [],
+      attachments: [],
       error: error?.message || 'Network error while uploading attachments.',
     };
   }

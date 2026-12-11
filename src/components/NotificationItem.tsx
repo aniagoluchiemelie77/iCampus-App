@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import dayjs from 'dayjs';
 import { useTheme } from '../context/ThemeContext';
@@ -83,6 +83,21 @@ export const NotificationItem = ({
     }
   };
   const parsedDate = parseFirestoreDate(item?.createdAt);
+  const attachment = Array.isArray(item.payload?.attachments)
+    ? item.payload.attachments.find((item: any) => item?.type === 'image')
+    : null;
+  const hasAttachments =
+    Array.isArray(item.payload?.attachments) &&
+    item.payload.attachments.length > 0;
+  const attachmentType = hasAttachments
+    ? item.payload.attachments[0]?.type
+    : null;
+  const lecturerName =
+    item.payload?.lecturerName ||
+    item.payload?.instructorName;
+  const isCourseUpload =
+    item.actionType === 'ASSIGNMENT_CREATED' ||
+    item.actionType === 'MATERIAL_UPLOADED';
 
   return (
     <TouchableOpacity
@@ -140,10 +155,28 @@ export const NotificationItem = ({
         >
           {formatNotificationMessage(item)}
         </Text>
-        {Array.isArray(item.payload?.attachments) &&
-        item.payload.attachments.length > 0 ? (
+        {isCourseUpload && lecturerName ? (
+          <Text style={[styles.actor, { color: colors.textDarker }]}>
+            {lecturerName}
+          </Text>
+        ) : null}
+        {attachment?.url ? (
+          <Image
+            source={{ uri: attachment.url }}
+            style={[
+              styles.thumbnail,
+              { borderColor: colors.border },
+            ]}
+            resizeMode="cover"
+          />
+        ) : null}
+        {hasAttachments ? (
           <View style={styles.attachmentHint}>
-            <MaterialIcons name="image" size={14} color={colors.primary} />
+            <MaterialIcons
+              name={attachmentType === 'file' ? 'description' : 'image'}
+              size={14}
+              color={colors.primary}
+            />
             <Text style={[styles.attachmentText, { color: colors.primary }]}>
               {item.payload.attachments.length === 1
                 ? '1 attachment'
@@ -193,6 +226,14 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   attachmentText: { fontSize: 12, fontWeight: '600' },
+  actor: { fontSize: 12, fontWeight: '700', marginBottom: 6 },
+  thumbnail: {
+    width: '100%',
+    height: 118,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginBottom: 8,
+  },
   title: { fontWeight: 'bold', fontSize: 14, marginBottom: 4 },
   welcomeEyebrow: {
     fontSize: 10,

@@ -23,12 +23,17 @@ import dayjs from 'dayjs';
 import Toast from 'react-native-toast-message';
 import { requestAcademicSessionRecap } from '../api/localPostApis';
 import { useContentWidth } from '../components/desktop/DesktopShell';
+import { downloadFile } from '../utils/downloadHelper';
 
 const HIDDEN_PAYLOAD_KEYS = new Set([
   'primaryuser',
   'otherscount',
   'unreadcount',
   'imageurl',
+  'attachments',
+  'lecturername',
+  'uploadedat',
+  'username',
 ]);
 
 type Attachment = { url: string; type?: string; fileName?: string | null };
@@ -38,7 +43,7 @@ function NotificationAttachments({ attachments }: { attachments: Attachment[] })
   const { colors } = useTheme();
   const width = useContentWidth();
   const [viewing, setViewing] = useState<string | null>(null);
-  const images = attachments.filter(a => a.type !== 'file');
+  const images = attachments.filter(a => a.type === 'image');
   const files = attachments.filter(a => a.type === 'file');
   const single = images.length === 1;
   return (
@@ -67,16 +72,51 @@ function NotificationAttachments({ attachments }: { attachments: Attachment[] })
       {files.map(file => (
         <Pressable
           key={file.url}
-          onPress={() => Linking.openURL(file.url)}
-          style={[styles.fileRow, { borderColor: colors.border }]}
+          onPress={() =>
+            downloadFile(
+              file.url,
+              (file.fileName || 'course-attachment').replace(/[\\/]/g, '-'),
+            )
+          }
+          style={[
+            styles.fileRow,
+            {
+              borderColor: colors.border,
+              backgroundColor: colors.background,
+            },
+          ]}
         >
-          <MaterialIcons name="attach-file" size={18} color={colors.primary} />
-          <Text
-            numberOfLines={1}
-            style={[styles.fileName, { color: colors.primary }]}
+          <View
+            style={[
+              styles.fileIcon,
+              { backgroundColor: colors.primary + '18' },
+            ]}
           >
-            {file.fileName || 'Open attachment'}
-          </Text>
+            <MaterialIcons
+              name="description"
+              size={22}
+              color={colors.primary}
+            />
+          </View>
+          <View style={styles.fileCopy}>
+            <Text
+              numberOfLines={1}
+              style={[styles.fileName, { color: colors.textDarker }]}
+            >
+              {file.fileName || 'Course attachment'}
+            </Text>
+            <Text style={[styles.fileHint, { color: colors.text }]}>
+              Tap to download
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.downloadButton,
+              { backgroundColor: colors.primary },
+            ]}
+          >
+            <MaterialIcons name="download" size={20} color="#fff" />
+          </View>
         </Pressable>
       ))}
       <Modal
@@ -197,7 +237,23 @@ export default function NotificationDetails() {
       : {};
   const attachments: Attachment[] = Array.isArray(payload.attachments)
     ? payload.attachments.filter((a: any) => typeof a?.url === 'string')
-    : [];
+    : [
+        ...(Array.isArray(payload.fileUrls)
+          ? payload.fileUrls
+          : payload.materialUrl
+            ? [payload.materialUrl]
+            : []
+        ).map((url: string) => ({
+          url,
+          type: /\.(png|jpe?g|webp|gif|heic)$/i.test(url) ? 'image' : 'file',
+          fileName: payload.fileName || 'Course attachment',
+        })),
+      ];
+  const lecturerName =
+    payload.lecturerName || payload.instructorName || 'Your lecturer';
+  const uploadDate = payload.uploadedAt
+    ? parseFirestoreDate(payload.uploadedAt)
+    : null;
   const payloadEntries = Object.entries(payload).filter(([key, value]) => {
     return (
       !HIDDEN_PAYLOAD_KEYS.has(key.toLowerCase()) &&
@@ -317,6 +373,60 @@ export default function NotificationDetails() {
             <Text style={[styles.message, { color: colors.text }]}>
               {notification.message}
             </Text>
+
+            {(notification.actionType === 'ASSIGNMENT_CREATED' ||
+              notification.actionType === 'MATERIAL_UPLOADED') && (
+              <View
+                style={[
+                  styles.uploadMeta,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.uploadMetaIcon,
+                    { backgroundColor: colors.primary + '18' },
+                  ]}
+                >
+                  <MaterialIcons
+                    name={
+                      notification.actionType === 'ASSIGNMENT_CREATED'
+                        ? 'assignment'
+                        : 'library-books'
+                    }
+                    size={22}
+                    color={colors.primary}
+                  />
+                </View>
+                <View style={styles.uploadMetaCopy}>
+                  <Text
+                    style={[styles.uploadMetaLabel, { color: colors.text }]}
+                  >
+                    {notification.actionType === 'ASSIGNMENT_CREATED'
+                      ? 'Posted by'
+                      : 'Uploaded by'}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.uploadMetaValue,
+                      { color: colors.textDarker },
+                    ]}
+                  >
+                    {lecturerName}
+                  </Text>
+                  <Text
+                    style={[styles.uploadMetaTime, { color: colors.text }]}
+                  >
+                    {uploadDate
+                      ? dayjs(uploadDate).format('MMM D, YYYY · h:mm A')
+                      : dayjs(parsedDate).format('MMM D, YYYY · h:mm A')}
+                  </Text>
+                </View>
+              </View>
+            )}
 
             {attachments.length > 0 && (
               <NotificationAttachments attachments={attachments} />
@@ -522,6 +632,42 @@ const styles = StyleSheet.create({
     marginBottom: 24,
     opacity: 0.92,
   },
+  uploadMeta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 16,
+    borderWidth: 1,
+    marginBottom: 24,
+  },
+  uploadMetaIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  uploadMetaCopy: {
+    flex: 1,
+  },
+  uploadMetaLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+    opacity: 0.72,
+  },
+  uploadMetaValue: {
+    fontSize: 15,
+    fontWeight: '800',
+    marginTop: 2,
+  },
+  uploadMetaTime: {
+    fontSize: 12,
+    marginTop: 3,
+    opacity: 0.72,
+  },
   attachments: {
     gap: 10,
     marginBottom: 24,
@@ -554,15 +700,36 @@ const styles = StyleSheet.create({
   fileRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    padding: 12,
-    borderRadius: 12,
+    gap: 12,
+    padding: 14,
+    borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  fileName: {
+  fileIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fileCopy: {
     flex: 1,
+  },
+  fileName: {
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: '700',
+  },
+  fileHint: {
+    fontSize: 12,
+    marginTop: 3,
+    opacity: 0.72,
+  },
+  downloadButton: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   viewer: {
     flex: 1,
