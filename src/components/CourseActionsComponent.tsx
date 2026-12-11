@@ -87,7 +87,7 @@ import {
   verifyFacialIdentity,
 } from '../api/localPostApis';
 import { deleteCourseContent, deleteAssignment } from '../api/localDeleteApis';
-import { useTheme } from '../context/ThemeContext';
+import { useTheme, type ColorsType } from '../context/ThemeContext';
 import {
   formatDate,
   parseFirestoreDate,
@@ -403,6 +403,97 @@ const toLocalDateTimeInputValue = (date: Date) => {
   return localDate.toISOString().slice(0, 16);
 };
 
+interface WebDateTimePickerModalProps {
+  visible: boolean;
+  title: string;
+  type: 'date' | 'time' | 'datetime-local';
+  value: string;
+  min?: string;
+  colors: ColorsType;
+  onChange: (value: string) => void;
+  onClose: () => void;
+}
+
+const WebDateTimePickerModal = ({
+  visible,
+  title,
+  type,
+  value,
+  min,
+  colors,
+  onChange,
+  onClose,
+}: WebDateTimePickerModalProps) => (
+  <Modal
+    visible={visible}
+    transparent
+    animationType="fade"
+    onRequestClose={onClose}
+  >
+    <Pressable
+      style={CourseActionStyles.webPickerOverlay}
+      onPress={onClose}
+    >
+      <Pressable
+        style={[
+          CourseActionStyles.webPickerCard,
+          { backgroundColor: colors.backgroundSecondary },
+        ]}
+        onPress={() => {}}
+      >
+        <Text
+          style={[
+            CourseActionStyles.webPickerTitle,
+            { color: colors.textDarker },
+          ]}
+        >
+          {title}
+        </Text>
+        {React.createElement('input', {
+          type,
+          value,
+          min,
+          autoFocus: true,
+          'aria-label': title,
+          onChange: (event: any) => {
+            if (event.currentTarget.value) {
+              onChange(event.currentTarget.value);
+            }
+          },
+          style: {
+            width: '100%',
+            minHeight: 52,
+            padding: '0 12px',
+            borderRadius: 12,
+            border: `1px solid ${colors.border}`,
+            backgroundColor: colors.background,
+            color: colors.text,
+            fontSize: 16,
+            fontFamily: 'inherit',
+            outlineColor: colors.primary,
+          },
+        })}
+        <TouchableOpacity
+          style={[
+            CourseActionStyles.webPickerDoneButton,
+            { backgroundColor: colors.primary },
+          ]}
+          onPress={onClose}
+        >
+          <Text
+            style={[
+              CourseActionStyles.webPickerDoneText,
+              { color: colors.btnTextColor },
+            ]}
+          >
+            Done
+          </Text>
+        </TouchableOpacity>
+      </Pressable>
+    </Pressable>
+  </Modal>
+);
+
 const attendanceOverview = (
   item: any,
   lecturesHeld: number,
@@ -661,69 +752,45 @@ const CreateAssignmentModal = ({
                 placeholderTextColor={colors.inputTextHolder}
               />
 
-              <View style={{ position: 'relative' }}>
-                <TouchableOpacity
+              <TouchableOpacity
+                style={[
+                  CourseActionStyles.dateSelector,
+                  { backgroundColor: colors.btnColor },
+                ]}
+                onPress={() => setOpen(true)}
+              >
+                <MaterialIcons
+                  name="calendar-month"
+                  size={20}
+                  color={colors.btnTextColor}
+                />
+                <Text
                   style={[
-                    CourseActionStyles.dateSelector,
-                    { backgroundColor: colors.btnColor },
+                    CourseActionStyles.dateText,
+                    { color: colors.btnTextColor },
                   ]}
-                  onPress={() => setOpen(true)}
                 >
-                  <MaterialIcons
-                    name="calendar-month"
-                    size={20}
-                    color={colors.btnTextColor}
-                  />
-                  <Text
-                    style={[
-                      CourseActionStyles.dateText,
-                      { color: colors.btnTextColor },
-                    ]}
-                  >
-                    Due: {date.toLocaleDateString()} ·{' '}
-                    {date.toLocaleTimeString([], {
-                      hour: 'numeric',
-                      minute: '2-digit',
-                    })}
-                  </Text>
-                </TouchableOpacity>
-                {Platform.OS === 'web' ? (
-                  React.createElement('input', {
-                    type: 'datetime-local',
-                    value: toLocalDateTimeInputValue(date),
-                    min: toLocalDateTimeInputValue(new Date()),
-                    'aria-label': 'Assignment due date and time',
-                    onChange: event => {
-                      const selectedDate = new Date(event.currentTarget.value);
-                      if (!Number.isNaN(selectedDate.getTime())) {
-                        setDate(selectedDate);
-                      }
-                    },
-                    style: {
-                      position: 'absolute',
-                      inset: 0,
-                      width: '100%',
-                      height: '100%',
-                      opacity: 0,
-                      cursor: 'pointer',
-                      zIndex: 2,
-                    },
-                  })
-                ) : (
-                  <DatePicker
-                    modal
-                    open={open}
-                    date={date}
-                    mode="datetime"
-                    minimumDate={new Date()}
-                    onConfirm={datei => {
-                      setOpen(false);
-                      setDate(datei);
-                    }}
-                    onCancel={() => setOpen(false)}
-                  />
-                )}
-              </View>
+                  Due: {date.toLocaleDateString()} ·{' '}
+                  {date.toLocaleTimeString([], {
+                    hour: 'numeric',
+                    minute: '2-digit',
+                  })}
+                </Text>
+              </TouchableOpacity>
+              {Platform.OS !== 'web' && (
+                <DatePicker
+                  modal
+                  open={open}
+                  date={date}
+                  mode="datetime"
+                  minimumDate={new Date()}
+                  onConfirm={datei => {
+                    setOpen(false);
+                    setDate(datei);
+                  }}
+                  onCancel={() => setOpen(false)}
+                />
+              )}
 
               {/* Fixed Submission Mode View */}
               <Text style={[CourseActionStyles.label, { color: colors.text }]}>
@@ -884,6 +951,23 @@ const CreateAssignmentModal = ({
           </Pressable>
         </Pressable>
       </Modal>
+      {Platform.OS === 'web' && (
+        <WebDateTimePickerModal
+          visible={open}
+          title="Choose assignment due date and time"
+          type="datetime-local"
+          value={toLocalDateTimeInputValue(date)}
+          min={toLocalDateTimeInputValue(new Date())}
+          colors={colors}
+          onChange={value => {
+            const selectedDate = new Date(value);
+            if (!Number.isNaN(selectedDate.getTime())) {
+              setDate(selectedDate);
+            }
+          }}
+          onClose={() => setOpen(false)}
+        />
+      )}
       {actionProgress && (
         <ActionProgressModal
           action={actionProgress.action}
@@ -3189,26 +3273,30 @@ export const RenderScheduleLecture = ({
       </Modal>
       {pickerMode && (
         Platform.OS === 'web' ? (
-          React.createElement('input', {
-            type: pickerMode === 'date' ? 'date' : 'time',
-            value:
+          <WebDateTimePickerModal
+            visible
+            title={
+              pickerMode === 'date'
+                ? 'Choose lecture date'
+                : pickerMode === 'startTime'
+                  ? 'Choose lecture start time'
+                  : 'Choose lecture end time'
+            }
+            type={pickerMode === 'date' ? 'date' : 'time'}
+            value={
               pickerMode === 'date'
                 ? form.date
                 : pickerMode === 'startTime'
                   ? form.startTime
-                  : form.endTime,
-            min:
+                  : form.endTime
+            }
+            min={
               pickerMode === 'date'
                 ? moment().format('YYYY-MM-DD')
-                : undefined,
-            'aria-label':
-              pickerMode === 'date'
-                ? 'Lecture date'
-                : pickerMode === 'startTime'
-                  ? 'Lecture start time'
-                  : 'Lecture end time',
-            onChange: (event: any) => {
-              const value = event.currentTarget.value;
+                : undefined
+            }
+            colors={colors}
+            onChange={value => {
               if (!value) return;
               if (pickerMode === 'date') {
                 setForm(prev => ({ ...prev, date: value }));
@@ -3217,24 +3305,9 @@ export const RenderScheduleLecture = ({
               } else {
                 setForm(prev => ({ ...prev, endTime: value }));
               }
-              hidePicker();
-            },
-            style: {
-              position: 'fixed',
-              left: 16,
-              right: 16,
-              bottom: 18,
-              width: 'calc(100% - 32px)',
-              height: 48,
-              zIndex: 10000,
-              padding: '0 12px',
-              borderRadius: 12,
-              fontSize: 16,
-              backgroundColor: colors.backgroundSecondary,
-              color: colors.text,
-              border: `1px solid ${colors.border}`,
-            },
-          })
+            }}
+            onClose={hidePicker}
+          />
         ) : (
           <DateTimePicker
             value={pickerValueFrom(
@@ -6960,6 +7033,41 @@ export const CourseActionStyles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'flex-end',
+  },
+  webPickerOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.62)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  webPickerCard: {
+    width: '100%',
+    maxWidth: 440,
+    borderRadius: 20,
+    padding: 24,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 18,
+    elevation: 20,
+  },
+  webPickerTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    textAlign: 'center',
+    marginBottom: 18,
+  },
+  webPickerDoneButton: {
+    height: 48,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 18,
+  },
+  webPickerDoneText: {
+    fontSize: 15,
+    fontWeight: '700',
   },
   centeredView: {
     width: '90%',
