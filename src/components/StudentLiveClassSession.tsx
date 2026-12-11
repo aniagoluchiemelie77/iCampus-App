@@ -216,8 +216,14 @@ export const StudentLiveClassSession = ({
       text: inputText,
       senderId: user.uid,
       lectureId: lecture.id,
-      username: `${user.firstname} ${user.lastname}`,
+      firstName: user.firstname,
+      lastName: user.lastname,
+      username: user.username,
       profilePic: user.profilePic || '',
+      tier: user.tier,
+      isVerified: user.isVerified,
+      usertype: user.usertype,
+      timestamp: new Date().toISOString(),
     });
     setInputText('');
   };

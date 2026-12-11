@@ -2035,6 +2035,44 @@ export const createAssignment = async (
     return { success: false, error: error.message || 'Network error occurred.' };
   }
 };
+
+export const uploadAssignmentAttachments = async (
+  courseId: string,
+  files: UploadFilePayload[],
+): Promise<{ success: boolean; urls: string[]; error?: string }> => {
+  try {
+    const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
+    const formData = new FormData();
+    for (const file of files) {
+      await appendFile(formData, 'files', file);
+    }
+    const response = await fetchWithAuth(
+      `${cleanBaseUrl}/users/lecturers/class/courses/${courseId}/assignments/upload`,
+      {
+        method: 'POST',
+        headers: {
+          'X-Idempotency-Key': uuidv4(),
+        },
+        body: formData,
+      },
+    );
+    const result = await response.json();
+    if (!response.ok || !Array.isArray(result.urls)) {
+      return {
+        success: false,
+        urls: [],
+        error: result.message || 'Failed to upload assignment attachments.',
+      };
+    }
+    return { success: true, urls: result.urls };
+  } catch (error: any) {
+    return {
+      success: false,
+      urls: [],
+      error: error?.message || 'Network error while uploading attachments.',
+    };
+  }
+};
 export const submitStudentTest = async (
   payload: any,
   signal?: AbortSignal

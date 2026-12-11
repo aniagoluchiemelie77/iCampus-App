@@ -75,11 +75,8 @@ import {
   createAssignment,
   saveCourseMaterial,
   createPublicMeeting,
+  uploadAssignmentAttachments,
 } from '../api/localPostApis';
-import {
-  uploadFileToFirebaseClient,
-  uploadToCloudinary,
-} from '../utils/CloudinaryPresetHelper';
 import { deleteCourseMaterial } from '../api/localDeleteApis';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { ActionProgressModal } from './ActionProgressModal';
@@ -137,6 +134,7 @@ import {
   describeDuration,
   pickerValueFrom,
 } from './FormKit';
+import { mimeFromUri, uploadExtension } from '../utils/formDataFile';
 
 type PageType =
   | 'Course Contents'
@@ -405,6 +403,39 @@ const toLocalDateTimeInputValue = (date: Date) => {
   return localDate.toISOString().slice(0, 16);
 };
 
+const attendanceOverview = (
+  item: any,
+  lecturesHeld: number,
+): { percentage: number; excusedCount: number } => {
+  const serverPercentage = Number(item?.attendancePct);
+  const presentCount = Number(item?.presentCount);
+  const excusedCount = Number(item?.excusedCount) || 0;
+  const held = Number(lecturesHeld) || 0;
+
+  if (
+    held > 0 &&
+    excusedCount > 0 &&
+    Number.isFinite(presentCount)
+  ) {
+    const eligibleLectures = Math.max(held - excusedCount, 0);
+    const percentage =
+      eligibleLectures > 0
+        ? (presentCount / eligibleLectures) * 100
+        : 100;
+    return {
+      percentage: Math.min(100, Math.max(0, percentage)),
+      excusedCount,
+    };
+  }
+
+  return {
+    percentage: Number.isFinite(serverPercentage)
+      ? Math.min(100, Math.max(0, serverPercentage))
+      : 0,
+    excusedCount,
+  };
+};
+
 const CreateAssignmentModal = ({
   visible,
   onClose,
@@ -484,38 +515,38 @@ const CreateAssignmentModal = ({
       const attachmentUrls: string[] = [];
       setIsUploadingMedia(selectedImages.length > 0 || !!selectedFile);
       const attachmentCount = selectedImages.length + (selectedFile ? 1 : 0);
-      let completedAttachments = 0;
-      for (const imageUri of selectedImages) {
-        attachmentUrls.push(
-          await uploadToCloudinary(imageUri, 'assignment-attachments'),
-        );
-        completedAttachments += 1;
+      const files = [
+        ...selectedImages.map((uri, index) => ({
+          uri,
+          name: `assignment-image-${index + 1}.${uploadExtension(uri, 'image')}`,
+          type: mimeFromUri(uri, 'image'),
+        })),
+        ...(selectedFile
+          ? [
+              {
+                uri: selectedFile.uri,
+                name: selectedFile.name,
+                type: mimeFromUri(selectedFile.uri, 'file'),
+              },
+            ]
+          : []),
+      ];
+      if (files.length > 0) {
         setActionProgress({
           action: 'Creating assignment',
-          status: `Uploading attachment ${completedAttachments} of ${attachmentCount}...`,
-          progress:
-            15 + Math.round((completedAttachments / attachmentCount) * 45),
+          status: `Uploading ${attachmentCount} attachment${attachmentCount === 1 ? '' : 's'} to secure storage...`,
+          progress: 30,
         });
-      }
-      if (selectedFile) {
-        const uploadResult = await uploadFileToFirebaseClient(
-          selectedFile.uri,
-          'assignments-briefs',
+        const uploadResult = await uploadAssignmentAttachments(
+          courseId,
+          files,
         );
-        if (uploadResult.success && uploadResult.data) {
-          attachmentUrls.push(uploadResult.data.permanentUrl);
-          completedAttachments += 1;
-          setActionProgress({
-            action: 'Creating assignment',
-            status: `Uploading attachment ${completedAttachments} of ${attachmentCount}...`,
-            progress:
-              15 + Math.round((completedAttachments / attachmentCount) * 45),
-          });
-        } else {
+        if (!uploadResult.success) {
           throw new Error(
-            uploadResult.message || 'Could not upload the selected document.',
+            uploadResult.error || 'Could not upload the selected attachments.',
           );
         }
+        attachmentUrls.push(...uploadResult.urls);
       }
       setActionProgress({
         action: 'Creating assignment',
@@ -576,13 +607,22 @@ const CreateAssignmentModal = ({
 
   return (
     <>
-      <Modal visible={visible} animationType="slide" transparent>
-        <View style={CourseActionStyles.modalOverlay}>
-          <View
+      <Modal
+        visible={visible}
+        animationType="slide"
+        transparent
+        onRequestClose={onClose}
+      >
+        <Pressable
+          style={CourseActionStyles.modalOverlay}
+          onPress={onClose}
+        >
+          <Pressable
             style={[
               CourseActionStyles.assignmentModalContent,
               { backgroundColor: colors.backgroundSecondary },
             ]}
+            onPress={() => {}}
           >
             <View style={CourseActionStyles.sheetGrabber} />
             <ScrollView showsVerticalScrollIndicator={false}>
@@ -666,6 +706,7 @@ const CreateAssignmentModal = ({
                       height: '100%',
                       opacity: 0,
                       cursor: 'pointer',
+                      zIndex: 2,
                     },
                   })
                 ) : (
@@ -840,8 +881,8 @@ const CreateAssignmentModal = ({
                 />
               </View>
             </ScrollView>
-          </View>
-        </View>
+          </Pressable>
+        </Pressable>
       </Modal>
       {actionProgress && (
         <ActionProgressModal
@@ -3099,6 +3140,7 @@ export const RenderScheduleLecture = ({
                 paddingBottom: Math.max(insets.bottom, 16),
               },
             ]}
+            onPress={() => {}}
           >
             <View
               style={[lectureFormUi.grabber, { backgroundColor: colors.primaryTint }]}
@@ -3146,21 +3188,70 @@ export const RenderScheduleLecture = ({
         </Pressable>
       </Modal>
       {pickerMode && (
-        <DateTimePicker
-          value={pickerValueFrom(
-            form.date,
-            pickerMode === 'date'
-              ? undefined
-              : pickerMode === 'startTime'
-                ? form.startTime
-                : form.endTime,
-          )}
-          mode={pickerMode === 'date' ? 'date' : 'time'}
-          minimumDate={pickerMode === 'date' ? new Date() : undefined}
-          is24Hour={true}
-          display="default"
-          onChange={handleConfirm}
-        />
+        Platform.OS === 'web' ? (
+          React.createElement('input', {
+            type: pickerMode === 'date' ? 'date' : 'time',
+            value:
+              pickerMode === 'date'
+                ? form.date
+                : pickerMode === 'startTime'
+                  ? form.startTime
+                  : form.endTime,
+            min:
+              pickerMode === 'date'
+                ? moment().format('YYYY-MM-DD')
+                : undefined,
+            'aria-label':
+              pickerMode === 'date'
+                ? 'Lecture date'
+                : pickerMode === 'startTime'
+                  ? 'Lecture start time'
+                  : 'Lecture end time',
+            onChange: (event: any) => {
+              const value = event.currentTarget.value;
+              if (!value) return;
+              if (pickerMode === 'date') {
+                setForm(prev => ({ ...prev, date: value }));
+              } else if (pickerMode === 'startTime') {
+                setForm(prev => ({ ...prev, startTime: value }));
+              } else {
+                setForm(prev => ({ ...prev, endTime: value }));
+              }
+              hidePicker();
+            },
+            style: {
+              position: 'fixed',
+              left: 16,
+              right: 16,
+              bottom: 18,
+              width: 'calc(100% - 32px)',
+              height: 48,
+              zIndex: 10000,
+              padding: '0 12px',
+              borderRadius: 12,
+              fontSize: 16,
+              backgroundColor: colors.backgroundSecondary,
+              color: colors.text,
+              border: `1px solid ${colors.border}`,
+            },
+          })
+        ) : (
+          <DateTimePicker
+            value={pickerValueFrom(
+              form.date,
+              pickerMode === 'date'
+                ? undefined
+                : pickerMode === 'startTime'
+                  ? form.startTime
+                  : form.endTime,
+            )}
+            mode={pickerMode === 'date' ? 'date' : 'time'}
+            minimumDate={pickerMode === 'date' ? new Date() : undefined}
+            is24Hour={true}
+            display="default"
+            onChange={handleConfirm}
+          />
+        )
       )}
     </View>
   );
@@ -6322,20 +6413,26 @@ export const GradeAccelerator = ({ courseId }: { courseId: string }) => {
 
   const rows = useMemo(() => {
     const computed = data.map(s => {
+      const attendance = attendanceOverview(
+        s,
+        summary?.lecturesHeld ?? 0,
+      );
       // Normalise so a missing component doesn't cap the final score.
       const pct = weightTotal
-        ? ((s.attendancePct ?? 0) * attW + (s.testPct ?? 0) * testW) /
+        ? (attendance.percentage * attW + (s.testPct ?? 0) * testW) /
           weightTotal
         : 0;
       return {
         ...s,
+        attendancePct: attendance.percentage,
+        excusedCount: attendance.excusedCount,
         finalPct: Math.round(pct * 10) / 10,
         finalScaled: Math.round((pct / 100) * scale * 100) / 100,
         grade: gradeFor(pct),
       };
     });
     return computed.sort((a, b) => b.finalPct - a.finalPct);
-  }, [data, attW, testW, weightTotal, scale]);
+  }, [data, summary?.lecturesHeld, attW, testW, weightTotal, scale]);
 
   const classAverage = rows.length
     ? Math.round(

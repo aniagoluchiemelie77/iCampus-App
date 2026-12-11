@@ -218,28 +218,108 @@ export const SpeakerToast = ({ activeUsers, onHide }: GroupToastProps) => {
     </Animated.View>
   );
 };
-const MessageBubble = React.memo(({ msg, isOwnMessage, colors }: any) => (
-  <View
-    style={[
-      styles.messageBubble,
-      isOwnMessage ? styles.myMessage : styles.theirMessage,
-    ]}
-  >
-    {!isOwnMessage && (
-      <Text style={[styles.senderName, { color: colors.text }]}>
-        {msg.username}
-      </Text>
-    )}
-    <Text
+const formatMessageTime = (timestamp?: any) => {
+  if (!timestamp) return 'Just now';
+  const date =
+    typeof timestamp === 'object' && 'toDate' in timestamp
+      ? timestamp.toDate()
+      : typeof timestamp === 'object' &&
+          timestamp !== null &&
+          'seconds' in timestamp
+        ? new Date(timestamp.seconds * 1000)
+        : new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return 'Just now';
+  return `${date.toLocaleDateString([], {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })} · ${date.toLocaleTimeString([], {
+    hour: 'numeric',
+    minute: '2-digit',
+  })}`;
+};
+
+const MessageBubble = React.memo(({ msg, isOwnMessage, colors }: any) => {
+  const firstName = msg.firstName || msg.firstname || '';
+  const lastName = msg.lastName || msg.lastname || '';
+  const username = msg.username || msg.userName || '';
+  const role =
+    msg.usertype || msg.role || msg.senderRole || 'Class participant';
+  const timestamp = msg.timestamp || msg.createdAt || msg.sentAt;
+
+  return (
+    <View
       style={[
-        styles.messageText,
-        { color: isOwnMessage ? colors.btnTextColor : colors.text },
+        styles.messageRow,
+        isOwnMessage ? styles.myMessageRow : styles.theirMessageRow,
       ]}
     >
-      {msg.text}
-    </Text>
-  </View>
-));
+      {!isOwnMessage && (
+        <UserAvatar
+          profilePic={msg.profilePic}
+          firstName={firstName}
+          lastName={lastName}
+          username={username}
+          style={styles.messageAvatar}
+        />
+      )}
+      <View
+        style={[
+          styles.messageBubble,
+          isOwnMessage ? styles.myMessage : styles.theirMessage,
+        ]}
+      >
+        <View style={styles.senderHeader}>
+          <UserIdentity
+            firstname={firstName || username || 'Class participant'}
+            lastname={lastName}
+            username={username}
+            tier={msg.tier || 'free'}
+            isVerified={!!msg.isVerified}
+            size="small"
+            containerStyle={{
+              ...styles.senderIdentity,
+              backgroundColor: 'transparent',
+            }}
+          />
+          <Text
+            style={[
+              styles.senderRole,
+              { color: isOwnMessage ? colors.btnTextColor : colors.text },
+            ]}
+          >
+            {role}
+          </Text>
+        </View>
+        <Text
+          style={[
+            styles.messageText,
+            { color: isOwnMessage ? colors.btnTextColor : colors.text },
+          ]}
+        >
+          {msg.text}
+        </Text>
+        <Text
+          style={[
+            styles.messageTimestamp,
+            { color: isOwnMessage ? colors.btnTextColor : colors.text },
+          ]}
+        >
+          {formatMessageTime(timestamp)}
+        </Text>
+      </View>
+      {isOwnMessage && (
+        <UserAvatar
+          profilePic={msg.profilePic}
+          firstName={firstName}
+          lastName={lastName}
+          username={username}
+          style={styles.messageAvatar}
+        />
+      )}
+    </View>
+  );
+});
 const ChatInput = ({ text, onChangeText, onSend, colors }: any) => (
   <KeyboardAvoidingView
     behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -353,7 +433,7 @@ export const ChatModal = ({
             <MessageBubble
               key={msg.id}
               msg={msg}
-              isOwnMessage={msg.userId === user.uid}
+              isOwnMessage={(msg.userId || msg.senderId) === user.uid}
               colors={colors}
             />
           ))}
@@ -560,8 +640,37 @@ const styles = StyleSheet.create({
   messageBubble: {
     padding: 10,
     borderRadius: 12,
-    marginVertical: 10,
+    marginVertical: 4,
     maxWidth: '80%',
+  },
+  messageRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    marginVertical: 6,
+    gap: 8,
+  },
+  myMessageRow: { justifyContent: 'flex-end' },
+  theirMessageRow: { justifyContent: 'flex-start' },
+  messageAvatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+  },
+  senderHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 4,
+  },
+  senderIdentity: {
+    flexShrink: 1,
+  },
+  senderRole: {
+    fontSize: 10,
+    fontWeight: '700',
+    opacity: 0.75,
+    textTransform: 'capitalize',
   },
   myMessage: {
     alignSelf: 'flex-end',
@@ -574,12 +683,13 @@ const styles = StyleSheet.create({
     borderColor: PRIMARY_COLOR_TINT,
     borderWidth: 0.8,
   },
-  senderName: {
-    fontSize: 11,
-    fontWeight: 'bold',
-    marginBottom: 2,
-  },
   messageText: { fontSize: 14 },
+  messageTimestamp: {
+    fontSize: 10,
+    opacity: 0.72,
+    marginTop: 6,
+    textAlign: 'right',
+  },
   bottomOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.5)',
