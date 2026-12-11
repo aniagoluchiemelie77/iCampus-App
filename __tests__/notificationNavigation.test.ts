@@ -26,7 +26,10 @@ describe('navigateForNotification', () => {
     const navigation = nav();
     navigateForNotification(
       navigation,
-      { actionType: 'CONTENT_MUTATED', payload: { course: { courseId: 'C1', title: 'Thermo' } } },
+      {
+        actionType: 'CONTENT_MUTATED',
+        payload: { course: { courseId: 'C1', title: 'Thermo' } },
+      },
       user,
     );
     expect(navigation.navigate).toHaveBeenCalledWith('CourseSubPage', {
@@ -36,17 +39,23 @@ describe('navigateForNotification', () => {
     });
   });
 
-  it('uses relatedEntity when the payload has no course (materials)', () => {
+  it('uses relatedEntity when a material deletion has no course payload', () => {
     const navigation = nav();
     navigateForNotification(
       navigation,
-      { actionType: 'MATERIAL_UPLOADED', payload: {}, relatedEntity: { entityId: 'C9', entityType: 'course' } },
+      {
+        actionType: 'MATERIAL_DELETED',
+        payload: {},
+        relatedEntity: { entityId: 'C9', entityType: 'course' },
+      },
       user,
     );
-    expect(navigation.navigate.mock.calls[0][1].course).toEqual({ courseId: 'C9' });
+    expect(navigation.navigate.mock.calls[0][1].course).toEqual({
+      courseId: 'C9',
+    });
   });
 
-  it('passes the assessment id for new tests', () => {
+  it('opens new test notifications in details for calendar access', () => {
     const navigation = nav();
     navigateForNotification(
       navigation,
@@ -57,7 +66,13 @@ describe('navigateForNotification', () => {
       },
       user,
     );
-    expect(navigation.navigate.mock.calls[0][1]).toMatchObject({ title: 'Assessments', assessmentId: 'A7' });
+    expect(navigation.navigate).toHaveBeenCalledWith('NotificationDetails', {
+      notification: {
+        actionType: 'TEST_CREATED',
+        payload: { course: { courseId: 'C1' } },
+        relatedEntity: { entityId: 'A7', entityType: 'assessment' },
+      },
+    });
   });
 
   it('shows scheduled lectures as details instead of opening a live session', () => {
@@ -125,24 +140,50 @@ describe('navigateForNotification', () => {
 
   it('falls back to the details screen instead of a broken course page', () => {
     const navigation = nav();
-    const item = { actionType: 'EXCEPTION_UPDATED', payload: { exceptionId: 'E1' } };
+    const item = {
+      actionType: 'EXCEPTION_UPDATED',
+      payload: { exceptionId: 'E1' },
+    };
     navigateForNotification(navigation, item, user);
-    expect(navigation.navigate).toHaveBeenCalledWith('NotificationDetails', { notification: item });
+    expect(navigation.navigate).toHaveBeenCalledWith('NotificationDetails', {
+      notification: item,
+    });
   });
 
-  it('routes a push with flattened string data (courseId lifted by the server)', () => {
+  it('opens assignment uploads in notification details', () => {
     const navigation = nav();
     navigateForNotification(
       navigation,
       { actionType: 'ASSIGNMENT_CREATED', payload: { courseId: 'C3' } },
       user,
     );
-    expect(navigation.navigate.mock.calls[0][1]).toMatchObject({ title: 'Assignments', course: { courseId: 'C3' } });
+    expect(navigation.navigate).toHaveBeenCalledWith('NotificationDetails', {
+      notification: {
+        actionType: 'ASSIGNMENT_CREATED',
+        payload: { courseId: 'C3' },
+      },
+    });
+  });
+
+  it('opens course material uploads in notification details', () => {
+    const navigation = nav();
+    const item = {
+      actionType: 'MATERIAL_UPLOADED',
+      payload: { courseId: 'C3', materialUrl: 'https://example.test/file.pdf' },
+    };
+    navigateForNotification(navigation, item, user);
+    expect(navigation.navigate).toHaveBeenCalledWith('NotificationDetails', {
+      notification: item,
+    });
   });
 
   it('falls back when a post notification has no postId', () => {
     const navigation = nav();
-    navigateForNotification(navigation, { actionType: 'POST_LIKED', payload: {} }, user);
+    navigateForNotification(
+      navigation,
+      { actionType: 'POST_LIKED', payload: {} },
+      user,
+    );
     expect(navigation.navigate.mock.calls[0][0]).toBe('NotificationDetails');
   });
 
@@ -207,9 +248,21 @@ describe('navigateForNotification', () => {
 
 describe('notificationGroupKey', () => {
   it('matches the backend grouping (same action + same post)', () => {
-    const a = { actionType: 'POST_LIKED', notificationId: 'n1', payload: { postId: 'P1' } };
-    const b = { actionType: 'POST_LIKED', notificationId: 'n2', payload: { postId: 'P1' } };
-    const c = { actionType: 'POST_COMMENTED', notificationId: 'n3', payload: { postId: 'P1' } };
+    const a = {
+      actionType: 'POST_LIKED',
+      notificationId: 'n1',
+      payload: { postId: 'P1' },
+    };
+    const b = {
+      actionType: 'POST_LIKED',
+      notificationId: 'n2',
+      payload: { postId: 'P1' },
+    };
+    const c = {
+      actionType: 'POST_COMMENTED',
+      notificationId: 'n3',
+      payload: { postId: 'P1' },
+    };
     expect(notificationGroupKey(a)).toBe(notificationGroupKey(b));
     expect(notificationGroupKey(a)).not.toBe(notificationGroupKey(c));
   });

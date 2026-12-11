@@ -85,10 +85,13 @@ const toMs = (value: unknown): number | null => {
 };
 
 const isClosedStatus = (lecture: any) =>
-  lecture?.status === 'completed' || lecture?.status === 'cancelled' || lecture?.status === 'postponed';
+  lecture?.status === 'completed' ||
+  lecture?.status === 'cancelled' ||
+  lecture?.status === 'postponed';
 
 /** Lecture end, or null when it can't be worked out. */
-const lectureEndMs = (lecture: any) => resolveLectureTime(lecture, 'end')?.getTime() ?? null;
+const lectureEndMs = (lecture: any) =>
+  resolveLectureTime(lecture, 'end')?.getTime() ?? null;
 
 /** Real-time "class is live" event: valid until the class ends. */
 const liveClassExpiry = (lecture: any, now: number) => {
@@ -97,7 +100,11 @@ const liveClassExpiry = (lecture: any, now: number) => {
   return end && end > now ? end : now + (end ? 15 * MINUTE : LIVE_CLASS_TTL);
 };
 
-const isUsable = (action: PersistentAction, dismissed: Record<string, number>, now: number) =>
+const isUsable = (
+  action: PersistentAction,
+  dismissed: Record<string, number>,
+  now: number,
+) =>
   typeof action?.expiresAt === 'number' &&
   action.expiresAt > now &&
   !(dismissed[action.id] && dismissed[action.id] > now) &&
@@ -112,7 +119,11 @@ const pruneState = (state: StoredState, now: number): StoredState => ({
 
 const EMPTY_STATE: StoredState = { actions: [], dismissed: {} };
 
-export const PersistentActionProvider = ({ children }: { children: ReactNode }) => {
+export const PersistentActionProvider = ({
+  children,
+}: {
+  children: ReactNode;
+}) => {
   const { colors } = useTheme();
   const socket = useSocket()?.socket;
   const user = useAppSelector(state => state.user) || initialState;
@@ -136,7 +147,12 @@ export const PersistentActionProvider = ({ children }: { children: ReactNode }) 
         if (cancelled || !value) return;
         const saved = JSON.parse(value);
         if (saved && Array.isArray(saved.actions)) {
-          setState(pruneState({ actions: saved.actions, dismissed: saved.dismissed || {} }, Date.now()));
+          setState(
+            pruneState(
+              { actions: saved.actions, dismissed: saved.dismissed || {} },
+              Date.now(),
+            ),
+          );
         }
       })
       .catch(() => {})
@@ -150,7 +166,9 @@ export const PersistentActionProvider = ({ children }: { children: ReactNode }) 
 
   useEffect(() => {
     if (!uid || hydratedForRef.current !== uid) return;
-    AsyncStorage.setItem(storageKeyFor(uid), JSON.stringify(state)).catch(() => {});
+    AsyncStorage.setItem(storageKeyFor(uid), JSON.stringify(state)).catch(
+      () => {},
+    );
   }, [state, uid]);
 
   // While something is pending, re-check the clock so a prompt disappears
@@ -165,7 +183,8 @@ export const PersistentActionProvider = ({ children }: { children: ReactNode }) 
       setState(prev => {
         const next = pruneState(prev, t);
         return next.actions.length === prev.actions.length &&
-          Object.keys(next.dismissed).length === Object.keys(prev.dismissed).length
+          Object.keys(next.dismissed).length ===
+            Object.keys(prev.dismissed).length
           ? prev
           : next;
       });
@@ -178,7 +197,8 @@ export const PersistentActionProvider = ({ children }: { children: ReactNode }) 
     setState(prev => {
       if (!isUsable(action, prev.dismissed, t)) return prev;
       const existing = prev.actions.findIndex(item => item.id === action.id);
-      if (existing === -1) return { ...prev, actions: [...prev.actions, action] };
+      if (existing === -1)
+        return { ...prev, actions: [...prev.actions, action] };
       // Same prompt again (e.g. a reopened session): refresh its expiry.
       const actions = [...prev.actions];
       actions[existing] = { ...actions[existing], ...action };
@@ -203,35 +223,44 @@ export const PersistentActionProvider = ({ children }: { children: ReactNode }) 
     if (!lectureId) return;
     setState(prev => {
       const actions = prev.actions.filter(
-        a => !(String(a.lecture?.id) === String(lectureId) && (!kind || a.kind === kind)),
+        a =>
+          !(
+            String(a.lecture?.id) === String(lectureId) &&
+            (!kind || a.kind === kind)
+          ),
       );
-      return actions.length === prev.actions.length ? prev : { ...prev, actions };
+      return actions.length === prev.actions.length
+        ? prev
+        : { ...prev, actions };
     });
   }, []);
 
-  const showAssessmentPrompt = useCallback((prompt: AssessmentPrompt) => {
-    if (!prompt.assessmentId || !prompt.course) return;
-    const t = Date.now();
-    const due = toMs(prompt.expiresAt);
-    const id = `assessment-${prompt.course.courseId || prompt.course.id}-${prompt.assessmentId}-${prompt.reminderType || 'start'}`;
-    // The newest reminder replaces an earlier one that is still showing.
-    setState(prev => ({
-      ...prev,
-      actions: prev.actions.filter(
-        a => a.assessmentId !== prompt.assessmentId || a.id === id,
-      ),
-    }));
-    addAction({
-      id,
-      kind: 'start-assessment',
-      title: prompt.title || 'Assessment ready',
-      message: prompt.message || 'Your assessment is ready to start.',
-      assessmentId: prompt.assessmentId,
-      course: prompt.course,
-      // A past due date means the assessment is closed: isUsable rejects it.
-      expiresAt: due ?? t + ASSESSMENT_TTL,
-    });
-  }, [addAction]);
+  const showAssessmentPrompt = useCallback(
+    (prompt: AssessmentPrompt) => {
+      if (!prompt.assessmentId || !prompt.course) return;
+      const t = Date.now();
+      const due = toMs(prompt.expiresAt);
+      const id = `assessment-${prompt.course.courseId || prompt.course.id}-${prompt.assessmentId}-${prompt.reminderType || 'start'}`;
+      // The newest reminder replaces an earlier one that is still showing.
+      setState(prev => ({
+        ...prev,
+        actions: prev.actions.filter(
+          a => a.assessmentId !== prompt.assessmentId || a.id === id,
+        ),
+      }));
+      addAction({
+        id,
+        kind: 'start-assessment',
+        title: prompt.title || 'Assessment ready',
+        message: prompt.message || 'Your assessment is ready to start.',
+        assessmentId: prompt.assessmentId,
+        course: prompt.course,
+        // A past due date means the assessment is closed: isUsable rejects it.
+        expiresAt: due ?? t + ASSESSMENT_TTL,
+      });
+    },
+    [addAction],
+  );
 
   useEffect(() => {
     if (!socket || !uid) return;
@@ -242,7 +271,8 @@ export const PersistentActionProvider = ({ children }: { children: ReactNode }) 
         id: `lecture-${lecture.id}`,
         kind: 'join-class',
         title: lecture.topicName || 'Live class',
-        message: 'Your online class is currently live. Would you like to join now?',
+        message:
+          'Your online class is currently live. Would you like to join now?',
         lecture,
         expiresAt: liveClassExpiry(lecture, Date.now()),
       });
@@ -252,9 +282,10 @@ export const PersistentActionProvider = ({ children }: { children: ReactNode }) 
       if (!payload?.lectureId || user.usertype !== 'student') return;
       const receivedAt = Date.now();
       const result = await fetchLectureById(payload.lectureId);
-      const lecture = result.success && result.lecture
-        ? normalizeLecture(result.lecture)
-        : normalizeLecture({ id: payload.lectureId });
+      const lecture =
+        result.success && result.lecture
+          ? normalizeLecture(result.lecture)
+          : normalizeLecture({ id: payload.lectureId });
       addAction({
         id: `attendance-${payload.lectureId}`,
         kind: 'mark-attendance',
@@ -267,8 +298,14 @@ export const PersistentActionProvider = ({ children }: { children: ReactNode }) 
 
     const handleAttendanceEnded = (payload: { lectureId?: string }) =>
       dropLecture(payload?.lectureId, 'mark-attendance');
-    const handleLectureEnded = (payload: { lectureId?: string; summary?: { lectureId?: string } }) =>
-      dropLecture(payload?.lectureId || payload?.summary?.lectureId, 'join-class');
+    const handleLectureEnded = (payload: {
+      lectureId?: string;
+      summary?: { lectureId?: string };
+    }) =>
+      dropLecture(
+        payload?.lectureId || payload?.summary?.lectureId,
+        'join-class',
+      );
 
     socket.on('lecture_started', handleLectureStarted);
     socket.on('attendance_session_started', handleAttendanceStarted);
@@ -290,8 +327,19 @@ export const PersistentActionProvider = ({ children }: { children: ReactNode }) 
     });
   }, [addAction, uid, user.usertype]);
 
-  const visibleActions = state.actions.filter(a => isUsable(a, state.dismissed, now));
+  const visibleActions = state.actions.filter(a =>
+    isUsable(a, state.dismissed, now),
+  );
   const current = visibleActions[0];
+  const countdownMinutes = current?.expiresAt
+    ? Math.max(0, Math.ceil((current.expiresAt - now) / MINUTE))
+    : 0;
+  const countdown =
+    countdownMinutes >= 24 * 60
+      ? `${Math.floor(countdownMinutes / (24 * 60))}d ${Math.floor((countdownMinutes % (24 * 60)) / 60)}h`
+      : countdownMinutes >= 60
+        ? `${Math.floor(countdownMinutes / 60)}h ${countdownMinutes % 60}m`
+        : `${countdownMinutes} minute${countdownMinutes === 1 ? '' : 's'}`;
 
   const handlePrimary = () => {
     if (!current) return;
@@ -302,17 +350,23 @@ export const PersistentActionProvider = ({ children }: { children: ReactNode }) 
       });
     } else if (current.kind === 'mark-attendance' && current.lecture) {
       if (user.usertype === 'lecturer') {
-        void openLecturerAttendance({ navigate: navigationRef.navigate.bind(navigationRef) }, current.lecture);
+        void openLecturerAttendance(
+          { navigate: navigationRef.navigate.bind(navigationRef) },
+          current.lecture,
+        );
       } else if (navigationRef.isReady()) {
-        navigationRef.navigate('StudentAttendanceScanner', { lecture: current.lecture });
+        navigationRef.navigate('StudentAttendanceScanner', {
+          lecture: current.lecture,
+        });
       }
     } else if (current.kind === 'start-assessment' && current.course) {
       navigate('CourseSubPage', {
         title: 'Assessments',
         course: current.course,
-        userRole: user.usertype === 'lecturer' || user.usertype === 'student'
-          ? user.usertype
-          : 'student',
+        userRole:
+          user.usertype === 'lecturer' || user.usertype === 'student'
+            ? user.usertype
+            : 'student',
         assessmentId: current.assessmentId,
       });
     }
@@ -336,19 +390,63 @@ export const PersistentActionProvider = ({ children }: { children: ReactNode }) 
         onRequestClose={() => current && dismiss(current.id)}
       >
         <View style={styles.overlay}>
-          <View style={[styles.card, { backgroundColor: colors.backgroundSecondary }]}>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: colors.backgroundSecondary },
+            ]}
+          >
             <MaterialIcons
-              name={current?.kind === 'mark-attendance' ? 'fact-check' : current?.kind === 'start-assessment' ? 'assignment' : 'sensors'}
+              name={
+                current?.kind === 'mark-attendance'
+                  ? 'fact-check'
+                  : current?.kind === 'start-assessment'
+                    ? 'assignment'
+                    : 'sensors'
+              }
               size={52}
               color={colors.primary}
             />
-            <Text style={[styles.title, { color: colors.textDarker }]}>{current?.title}</Text>
-            <Text style={[styles.message, { color: colors.text }]}>{current?.message}</Text>
+            <Text style={[styles.title, { color: colors.textDarker }]}>
+              {current?.title}
+            </Text>
+            <Text style={[styles.message, { color: colors.text }]}>
+              {current?.message}
+            </Text>
+            {current?.kind === 'start-assessment' && (
+              <View
+                style={[
+                  styles.countdown,
+                  { backgroundColor: colors.primary + '12' },
+                ]}
+              >
+                <MaterialIcons
+                  name="schedule"
+                  size={20}
+                  color={colors.primary}
+                />
+                <Text
+                  style={[styles.countdownText, { color: colors.textDarker }]}
+                >
+                  {countdownMinutes <= 0
+                    ? 'Assessment closes now'
+                    : `${countdown} remaining`}
+                </Text>
+              </View>
+            )}
             <View style={styles.actions}>
-              <TouchableOpacity style={[styles.secondary, { borderColor: colors.primary }]} onPress={() => current && dismiss(current.id)}>
-                <Text style={{ color: colors.primary, fontWeight: '600' }}>Not Now</Text>
+              <TouchableOpacity
+                style={[styles.secondary, { borderColor: colors.primary }]}
+                onPress={() => current && dismiss(current.id)}
+              >
+                <Text style={{ color: colors.primary, fontWeight: '600' }}>
+                  Not Now
+                </Text>
               </TouchableOpacity>
-              <TouchableOpacity style={[styles.primary, { backgroundColor: colors.primary }]} onPress={handlePrimary}>
+              <TouchableOpacity
+                style={[styles.primary, { backgroundColor: colors.primary }]}
+                onPress={handlePrimary}
+              >
                 <Text style={styles.primaryText}>{primaryLabel}</Text>
               </TouchableOpacity>
             </View>
@@ -365,7 +463,10 @@ export const PersistentActionProvider = ({ children }: { children: ReactNode }) 
  * without ending the session), so it can be days old. Only prompt when the
  * class is actually happening now.
  */
-const handleOngoingLecture = (lecture: Lecture, addAction: (action: PersistentAction) => void) => {
+const handleOngoingLecture = (
+  lecture: Lecture,
+  addAction: (action: PersistentAction) => void,
+) => {
   if (!lecture?.id || isClosedStatus(lecture)) return;
   const now = Date.now();
   const start = resolveLectureTime(lecture, 'start')?.getTime() ?? null;
@@ -402,12 +503,65 @@ const handleOngoingLecture = (lecture: Lecture, addAction: (action: PersistentAc
 export const usePersistentActions = () => useContext(PersistentActionContext);
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.55)', padding: 20 },
-  card: { width: '100%', maxWidth: 420, borderRadius: 24, padding: 24, alignItems: 'center' },
-  title: { fontSize: 18, fontWeight: '700', textAlign: 'center', marginTop: 18 },
-  message: { fontSize: 14, lineHeight: 20, textAlign: 'center', marginVertical: 16 },
-  actions: { flexDirection: 'row', gap: 12, width: '100%', justifyContent: 'center' },
-  secondary: { height: 48, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  primary: { height: 48, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  overlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    padding: 20,
+  },
+  card: {
+    width: '100%',
+    maxWidth: 420,
+    borderRadius: 24,
+    padding: 24,
+    alignItems: 'center',
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginTop: 18,
+  },
+  message: {
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginVertical: 16,
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 12,
+    width: '100%',
+    justifyContent: 'center',
+  },
+  countdown: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginTop: 14,
+  },
+  countdownText: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  secondary: {
+    height: 48,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  primary: {
+    height: 48,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
   primaryText: { color: '#fff', fontWeight: '700' },
 });

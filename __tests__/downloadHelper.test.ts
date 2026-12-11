@@ -6,6 +6,12 @@ jest.mock('react-native-blob-util', () => ({
   ios: { previewDocument: jest.fn() },
 }));
 jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
+jest.mock('react-native-fs', () => ({
+  DocumentDirectoryPath: '/documents',
+  exists: jest.fn().mockResolvedValue(false),
+  unlink: jest.fn().mockResolvedValue(undefined),
+  copyFile: jest.fn().mockResolvedValue(undefined),
+}));
 jest.mock('react-native', () => ({
   Platform: { OS: 'web', Version: 0 },
   PermissionsAndroid: {
@@ -51,5 +57,29 @@ describe('downloadFile', () => {
     expect(appendChild).toHaveBeenCalledWith(link);
     expect(link.click).toHaveBeenCalled();
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:attachment');
+  });
+
+  it('copies downloads to iOS Files and opens them', async () => {
+    const { Platform } = require('react-native');
+    const RNFS = require('react-native-fs');
+    const BlobUtil = require('react-native-blob-util');
+    Platform.OS = 'ios';
+    mockBlobUtilConfig.mockReturnValue({
+      fetch: jest.fn().mockResolvedValue({
+        path: () => '/cache/course.pdf',
+      }),
+    });
+
+    await expect(
+      downloadFile('https://example.test/course.pdf', 'course.pdf'),
+    ).resolves.toBe(true);
+
+    expect(RNFS.copyFile).toHaveBeenCalledWith(
+      '/cache/course.pdf',
+      '/documents/course.pdf',
+    );
+    expect(BlobUtil.ios.previewDocument).toHaveBeenCalledWith(
+      '/documents/course.pdf',
+    );
   });
 });

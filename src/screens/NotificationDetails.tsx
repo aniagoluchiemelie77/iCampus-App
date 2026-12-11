@@ -18,12 +18,13 @@ import { useTheme } from '../context/ThemeContext';
 import { useNavigation } from '@react-navigation/native';
 import { CustomButton } from '../assets/components/AppUIComponents';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { parseFirestoreDate } from '../utils/dateFormatter';
+import { parseFirestoreDate, safeParseDate } from '../utils/dateFormatter';
 import dayjs from 'dayjs';
 import Toast from 'react-native-toast-message';
 import { requestAcademicSessionRecap } from '../api/localPostApis';
 import { useContentWidth } from '../components/desktop/DesktopShell';
 import { downloadFile } from '../utils/downloadHelper';
+import { addAssessmentToCalendar } from '../utils/lectureCalendar';
 
 const HIDDEN_PAYLOAD_KEYS = new Set([
   'primaryuser',
@@ -52,7 +53,11 @@ const formatBytes = (bytes?: number) => {
 };
 
 /** Memo images (and files) attached by school or iCampus admins. */
-function NotificationAttachments({ attachments }: { attachments: Attachment[] }) {
+function NotificationAttachments({
+  attachments,
+}: {
+  attachments: Attachment[];
+}) {
   const { colors } = useTheme();
   const width = useContentWidth();
   const [viewing, setViewing] = useState<string | null>(null);
@@ -77,9 +82,7 @@ function NotificationAttachments({ attachments }: { attachments: Attachment[] })
           >
             Attachments
           </Text>
-          <Text
-            style={[styles.attachmentsSubheading, { color: colors.text }]}
-          >
+          <Text style={[styles.attachmentsSubheading, { color: colors.text }]}>
             {attachments.length} {attachments.length === 1 ? 'file' : 'files'}{' '}
             uploaded
           </Text>
@@ -119,9 +122,7 @@ function NotificationAttachments({ attachments }: { attachments: Attachment[] })
                 resizeMode="contain"
               />
             </Pressable>
-            <View
-              style={[styles.imageFooter, { borderColor: colors.border }]}
-            >
+            <View style={[styles.imageFooter, { borderColor: colors.border }]}>
               <View style={styles.fileCopy}>
                 <Text
                   numberOfLines={1}
@@ -241,6 +242,7 @@ export default function NotificationDetails() {
   const [loading, setLoading] = useState(
     !passedNotification && !!notificationId,
   );
+  const [addingCalendar, setAddingCalendar] = useState(false);
 
   useEffect(() => {
     if (!notification && notificationId) {
@@ -298,13 +300,18 @@ export default function NotificationDetails() {
       case 'ACADEMIC_SESSION_RECAP': {
         const previousSession = payload.previousSession;
         if (!previousSession) {
-          Toast.show({ type: 'error', text1: 'Session information unavailable' });
+          Toast.show({
+            type: 'error',
+            text1: 'Session information unavailable',
+          });
           return;
         }
         const result = await requestAcademicSessionRecap(previousSession);
         Toast.show({
           type: result.success ? 'success' : 'error',
-          text1: result.success ? 'Recap requested' : 'Could not generate recap',
+          text1: result.success
+            ? 'Recap requested'
+            : 'Could not generate recap',
           text2: result.message,
         });
         break;
@@ -336,6 +343,54 @@ export default function NotificationDetails() {
   const uploadDate = payload.uploadedAt
     ? parseFirestoreDate(payload.uploadedAt)
     : null;
+  const assessmentDueDate = safeParseDate(payload.dueDate);
+  const assessmentStartDate =
+    safeParseDate(payload.scheduledStart) || parsedDate;
+  const isAssessmentNotification =
+    notification?.actionType === 'TEST_CREATED' ||
+    notification?.actionType === 'ASSESSMENT_REMINDER';
+  const handleAddAssessmentToCalendar = async () => {
+    if (!isAssessmentNotification || addingCalendar) return;
+    const assessmentId =
+      payload.assessmentId ||
+      notification?.relatedEntity?.entityId ||
+      notification?.entityId;
+    if (!assessmentId || !assessmentDueDate) {
+      Toast.show({
+        type: 'error',
+        text1: 'Calendar unavailable',
+        text2: 'This assessment does not have a valid deadline.',
+      });
+      return;
+    }
+    setAddingCalendar(true);
+    try {
+      const result = await addAssessmentToCalendar({
+        assessmentId,
+        title: payload.testTitle || notification.title || 'Assessment',
+        start: assessmentStartDate,
+        end: assessmentDueDate,
+        courseTitle: payload.courseTitle || payload.course?.courseTitle,
+      });
+      Toast.show({
+        type: 'success',
+        text1:
+          result === 'exists' ? 'Already in calendar' : 'Added to calendar',
+        text2:
+          result === 'exists'
+            ? 'This assessment is already on your device calendar.'
+            : 'The assessment and reminders were added.',
+      });
+    } catch (error: any) {
+      Toast.show({
+        type: 'error',
+        text1: 'Could not add to calendar',
+        text2: error?.message || 'Please check calendar permissions.',
+      });
+    } finally {
+      setAddingCalendar(false);
+    }
+  };
   const payloadEntries = Object.entries(payload).filter(([key, value]) => {
     return (
       !HIDDEN_PAYLOAD_KEYS.has(key.toLowerCase()) &&
@@ -499,9 +554,7 @@ export default function NotificationDetails() {
                   >
                     {lecturerName}
                   </Text>
-                  <Text
-                    style={[styles.uploadMetaTime, { color: colors.text }]}
-                  >
+                  <Text style={[styles.uploadMetaTime, { color: colors.text }]}>
                     {uploadDate
                       ? dayjs(uploadDate).format('MMM D, YYYY · h:mm A')
                       : dayjs(parsedDate).format('MMM D, YYYY · h:mm A')}
@@ -512,6 +565,18 @@ export default function NotificationDetails() {
 
             {attachments.length > 0 && (
               <NotificationAttachments attachments={attachments} />
+            )}
+
+            {isAssessmentNotification && (
+              <CustomButton
+                title={addingCalendar ? 'Adding...' : 'Add to Calendar'}
+                onPress={handleAddAssessmentToCalendar}
+                disabled={addingCalendar}
+                isLoading={addingCalendar}
+                iconName="event"
+                iconColor="#fff"
+                style={styles.calendarButton}
+              />
             )}
 
             {payloadEntries.length > 0 && (
@@ -598,7 +663,11 @@ export default function NotificationDetails() {
             )}
             {isBtnVisible && (
               <CustomButton
-                title={notification.actionType === 'ACADEMIC_SESSION_RECAP' ? 'Email My Recap' : 'View Details'}
+                title={
+                  notification.actionType === 'ACADEMIC_SESSION_RECAP'
+                    ? 'Email My Recap'
+                    : 'View Details'
+                }
                 onPress={handleAction}
                 iconName="arrow-forward"
                 iconColor="#fff"
@@ -913,5 +982,12 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     paddingHorizontal: 24,
     borderRadius: 14,
+  },
+  calendarButton: {
+    width: 'auto',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 24,
+    borderRadius: 14,
+    marginBottom: 24,
   },
 });

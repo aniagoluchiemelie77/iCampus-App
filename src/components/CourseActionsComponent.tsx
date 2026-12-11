@@ -64,6 +64,10 @@ import {
   usePhotoOutput,
 } from 'react-native-vision-camera';
 import { LivenessCamera, LivenessResult } from './LivenessCamera';
+import {
+  WebAssessmentCamera,
+  WebAssessmentCameraHandle,
+} from './WebAssessmentCamera';
 import ImageResizer from '@bam.tech/react-native-image-resizer';
 import { precheckSelfie } from '../utils/facePrecheck';
 import { MathSymbolBar, insertAtSelection } from './MathSymbolBar';
@@ -2630,10 +2634,7 @@ export const RenderLecturerExceptionsManage = ({
     ].some(value => value?.toLowerCase().includes(query));
   });
 
-  const handleUpdate = async (
-    id: string,
-    status: 'approved' | 'rejected',
-  ) => {
+  const handleUpdate = async (id: string, status: 'approved' | 'rejected') => {
     setUpdating({ id, status });
     try {
       await onUpdateStatus(id, status);
@@ -2677,7 +2678,9 @@ export const RenderLecturerExceptionsManage = ({
                   { backgroundColor: colors.primary + '18' },
                 ]}
               >
-                <Text style={[exceptionUi.avatarText, { color: colors.primary }]}>
+                <Text
+                  style={[exceptionUi.avatarText, { color: colors.primary }]}
+                >
                   {initialsOf(item.studentInfo?.fullname)}
                 </Text>
               </View>
@@ -2697,8 +2700,15 @@ export const RenderLecturerExceptionsManage = ({
                     .join('  ·  ') || 'No matric number'}
                 </Text>
               </View>
-              <View style={[exceptionUi.statusPill, { backgroundColor: tone + '1F' }]}>
-                <View style={[exceptionUi.statusDot, { backgroundColor: tone }]} />
+              <View
+                style={[
+                  exceptionUi.statusPill,
+                  { backgroundColor: tone + '1F' },
+                ]}
+              >
+                <View
+                  style={[exceptionUi.statusDot, { backgroundColor: tone }]}
+                />
                 <Text style={[exceptionUi.statusText, { color: tone }]}>
                   {item.status}
                 </Text>
@@ -2722,7 +2732,10 @@ export const RenderLecturerExceptionsManage = ({
                     color={colors.primary}
                   />
                   <Text
-                    style={[exceptionUi.categoryText, { color: colors.primary }]}
+                    style={[
+                      exceptionUi.categoryText,
+                      { color: colors.primary },
+                    ]}
                   >
                     {item.reasonCategory}
                   </Text>
@@ -2753,8 +2766,17 @@ export const RenderLecturerExceptionsManage = ({
                 style={exceptionUi.attachmentRow}
                 onPress={() => Linking.openURL(item.attachmentUrl!)}
               >
-                <MaterialIcons name="attach-file" size={16} color={colors.primary} />
-                <Text style={[exceptionUi.attachmentText, { color: colors.primary }]}>
+                <MaterialIcons
+                  name="attach-file"
+                  size={16}
+                  color={colors.primary}
+                />
+                <Text
+                  style={[
+                    exceptionUi.attachmentText,
+                    { color: colors.primary },
+                  ]}
+                >
                   View supporting document
                 </Text>
               </TouchableOpacity>
@@ -2767,11 +2789,17 @@ export const RenderLecturerExceptionsManage = ({
                   onPress={() => handleUpdate(item.id, 'rejected')}
                   style={[
                     exceptionUi.actionBtn,
-                    { borderColor: colors.criticalSeverity, opacity: isBusy ? 0.6 : 1 },
+                    {
+                      borderColor: colors.criticalSeverity,
+                      opacity: isBusy ? 0.6 : 1,
+                    },
                   ]}
                 >
                   {isBusy && updating?.status === 'rejected' ? (
-                    <ActivityIndicator size="small" color={colors.criticalSeverity} />
+                    <ActivityIndicator
+                      size="small"
+                      color={colors.criticalSeverity}
+                    />
                   ) : (
                     <>
                       <MaterialIcons
@@ -2803,7 +2831,10 @@ export const RenderLecturerExceptionsManage = ({
                   ]}
                 >
                   {isBusy && updating?.status === 'approved' ? (
-                    <ActivityIndicator size="small" color={colors.btnTextColor} />
+                    <ActivityIndicator
+                      size="small"
+                      color={colors.btnTextColor}
+                    />
                   ) : (
                     <>
                       <MaterialIcons
@@ -2866,8 +2897,12 @@ export const RenderLecturerExceptionsManage = ({
                   style={[
                     exceptionUi.filterChip,
                     {
-                      borderColor: selected ? colors.primary : colors.border + '80',
-                      backgroundColor: selected ? colors.primary : 'transparent',
+                      borderColor: selected
+                        ? colors.primary
+                        : colors.border + '80',
+                      backgroundColor: selected
+                        ? colors.primary
+                        : 'transparent',
                     },
                   ]}
                 >
@@ -2892,7 +2927,11 @@ export const RenderLecturerExceptionsManage = ({
                     <Text
                       style={[
                         exceptionUi.filterCountText,
-                        { color: selected ? colors.btnTextColor : colors.primary },
+                        {
+                          color: selected
+                            ? colors.btnTextColor
+                            : colors.primary,
+                        },
                       ]}
                     >
                       {counts[f.key]}
@@ -2957,7 +2996,11 @@ const exceptionUi = StyleSheet.create({
     paddingVertical: 4,
   },
   statusDot: { width: 6, height: 6, borderRadius: 3 },
-  statusText: { fontSize: 11.5, fontWeight: '800', textTransform: 'capitalize' },
+  statusText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    textTransform: 'capitalize',
+  },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3027,7 +3070,9 @@ export const RenderScheduleLecture = ({
   const startMinutes = timeToMinutes(form.startTime);
   const endMinutes = timeToMinutes(form.endTime);
   const lengthMinutes =
-    startMinutes !== null && endMinutes !== null ? endMinutes - startMinutes : 0;
+    startMinutes !== null && endMinutes !== null
+      ? endMinutes - startMinutes
+      : 0;
 
   const validateAndSave = () => {
     if (!form.topicName) {
@@ -3132,7 +3177,9 @@ export const RenderScheduleLecture = ({
                 icon="place"
                 placeholder="e.g. Lecture Hall 1, Room 302"
                 value={form.location}
-                onChangeText={val => setForm(prev => ({ ...prev, location: val }))}
+                onChangeText={val =>
+                  setForm(prev => ({ ...prev, location: val }))
+                }
                 containerStyle={{ marginBottom: 0 }}
               />
             </>
@@ -3150,7 +3197,12 @@ export const RenderScheduleLecture = ({
                   { backgroundColor: colors.primary + '15' },
                 ]}
               >
-                <Text style={[lectureFormUi.durationText, { color: colors.primary }]}>
+                <Text
+                  style={[
+                    lectureFormUi.durationText,
+                    { color: colors.primary },
+                  ]}
+                >
                   {describeDuration(lengthMinutes)}
                 </Text>
               </View>
@@ -3188,7 +3240,10 @@ export const RenderScheduleLecture = ({
           <View
             style={[
               lectureFormUi.stepper,
-              { backgroundColor: colors.background, borderColor: colors.border + '80' },
+              {
+                backgroundColor: colors.background,
+                borderColor: colors.border + '80',
+              },
             ]}
           >
             <TouchableOpacity
@@ -3196,12 +3251,17 @@ export const RenderScheduleLecture = ({
               disabled={repeatWeeks <= 1}
               style={[
                 lectureFormUi.stepBtn,
-                { backgroundColor: colors.primary + '15', opacity: repeatWeeks <= 1 ? 0.4 : 1 },
+                {
+                  backgroundColor: colors.primary + '15',
+                  opacity: repeatWeeks <= 1 ? 0.4 : 1,
+                },
               ]}
             >
               <MaterialIcons name="remove" size={20} color={colors.primary} />
             </TouchableOpacity>
-            <Text style={[lectureFormUi.stepValue, { color: colors.textDarker }]}>
+            <Text
+              style={[lectureFormUi.stepValue, { color: colors.textDarker }]}
+            >
               {repeatWeeks} {repeatWeeks > 1 ? 'weeks' : 'week'}
             </Text>
             <TouchableOpacity
@@ -3209,7 +3269,10 @@ export const RenderScheduleLecture = ({
               disabled={repeatWeeks >= 12}
               style={[
                 lectureFormUi.stepBtn,
-                { backgroundColor: colors.primary + '15', opacity: repeatWeeks >= 12 ? 0.4 : 1 },
+                {
+                  backgroundColor: colors.primary + '15',
+                  opacity: repeatWeeks >= 12 ? 0.4 : 1,
+                },
               ]}
             >
               <MaterialIcons name="add" size={20} color={colors.primary} />
@@ -3260,9 +3323,14 @@ export const RenderScheduleLecture = ({
             onPress={() => {}}
           >
             <View
-              style={[lectureFormUi.grabber, { backgroundColor: colors.primaryTint }]}
+              style={[
+                lectureFormUi.grabber,
+                { backgroundColor: colors.primaryTint },
+              ]}
             />
-            <Text style={[lectureFormUi.sheetTitle, { color: colors.textDarker }]}>
+            <Text
+              style={[lectureFormUi.sheetTitle, { color: colors.textDarker }]}
+            >
               Course Syllabus
             </Text>
             <FlatList
@@ -3281,14 +3349,25 @@ export const RenderScheduleLecture = ({
                       setShowTopicPicker(false);
                     }}
                   >
-                    <Text style={[lectureFormUi.topicIndex, { color: colors.primary }]}>
+                    <Text
+                      style={[
+                        lectureFormUi.topicIndex,
+                        { color: colors.primary },
+                      ]}
+                    >
                       {index + 1}
                     </Text>
-                    <Text style={[lectureFormUi.topicText, { color: colors.text }]}>
+                    <Text
+                      style={[lectureFormUi.topicText, { color: colors.text }]}
+                    >
                       {item}
                     </Text>
                     {selected && (
-                      <MaterialIcons name="check-circle" size={20} color={colors.primary} />
+                      <MaterialIcons
+                        name="check-circle"
+                        size={20}
+                        color={colors.primary}
+                      />
                     )}
                   </TouchableOpacity>
                 );
@@ -3304,8 +3383,8 @@ export const RenderScheduleLecture = ({
           </Pressable>
         </Pressable>
       </Modal>
-      {pickerMode && (
-        Platform.OS === 'web' ? (
+      {pickerMode &&
+        (Platform.OS === 'web' ? (
           <WebDateTimePickerModal
             visible
             title={
@@ -3324,9 +3403,7 @@ export const RenderScheduleLecture = ({
                   : form.endTime
             }
             min={
-              pickerMode === 'date'
-                ? moment().format('YYYY-MM-DD')
-                : undefined
+              pickerMode === 'date' ? moment().format('YYYY-MM-DD') : undefined
             }
             colors={colors}
             onChange={value => {
@@ -3357,8 +3434,7 @@ export const RenderScheduleLecture = ({
             display="default"
             onChange={handleConfirm}
           />
-        )
-      )}
+        ))}
     </View>
   );
 };
@@ -3488,7 +3564,9 @@ export const QuickPublicMeeting = () => {
   const startMinutes = timeToMinutes(form.startTime);
   const endMinutes = timeToMinutes(form.endTime);
   const lengthMinutes =
-    startMinutes !== null && endMinutes !== null ? endMinutes - startMinutes : 0;
+    startMinutes !== null && endMinutes !== null
+      ? endMinutes - startMinutes
+      : 0;
 
   const handleSave = async () => {
     if (!form.topicName.trim()) {
@@ -3556,17 +3634,26 @@ export const QuickPublicMeeting = () => {
         <FormCard>
           <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
             <View
-              style={[lectureFormUi.heroIcon, { backgroundColor: colors.primary + '15' }]}
+              style={[
+                lectureFormUi.heroIcon,
+                { backgroundColor: colors.primary + '15' },
+              ]}
             >
-              <MaterialIcons name="video-call" size={28} color={colors.primary} />
+              <MaterialIcons
+                name="video-call"
+                size={28}
+                color={colors.primary}
+              />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={[lectureFormUi.heroTitle, { color: colors.textDarker }]}>
+              <Text
+                style={[lectureFormUi.heroTitle, { color: colors.textDarker }]}
+              >
                 Host a public class
               </Text>
               <Text style={[lectureFormUi.heroText, { color: colors.text }]}>
-                Not tied to a course. Anyone with the link can join, so share
-                it with exactly who you want.
+                Not tied to a course. Anyone with the link can join, so share it
+                with exactly who you want.
               </Text>
             </View>
           </View>
@@ -3594,7 +3681,12 @@ export const QuickPublicMeeting = () => {
                   { backgroundColor: colors.primary + '15' },
                 ]}
               >
-                <Text style={[lectureFormUi.durationText, { color: colors.primary }]}>
+                <Text
+                  style={[
+                    lectureFormUi.durationText,
+                    { color: colors.primary },
+                  ]}
+                >
                   {describeDuration(lengthMinutes)}
                 </Text>
               </View>
@@ -3658,21 +3750,29 @@ export const QuickPublicMeeting = () => {
             ]}
           >
             <View
-              style={[lectureFormUi.successIcon, { backgroundColor: colors.success + '1F' }]}
+              style={[
+                lectureFormUi.successIcon,
+                { backgroundColor: colors.success + '1F' },
+              ]}
             >
               <MaterialIcons name="check" size={38} color={colors.success} />
             </View>
-            <Text style={[lectureFormUi.successTitle, { color: colors.textDarker }]}>
+            <Text
+              style={[lectureFormUi.successTitle, { color: colors.textDarker }]}
+            >
               Class scheduled
             </Text>
             <Text style={[lectureFormUi.successText, { color: colors.text }]}>
-              {form.topicName.trim()} · {prettyDate(form.date)}, {form.startTime}–
-              {form.endTime}
+              {form.topicName.trim()} · {prettyDate(form.date)},{' '}
+              {form.startTime}–{form.endTime}
             </Text>
             <View
               style={[
                 lectureFormUi.linkBox,
-                { borderColor: colors.border + '80', backgroundColor: colors.background },
+                {
+                  borderColor: colors.border + '80',
+                  backgroundColor: colors.background,
+                },
               ]}
             >
               <MaterialIcons name="link" size={18} color={colors.primary} />
@@ -3691,15 +3791,27 @@ export const QuickPublicMeeting = () => {
                   Toast.show({ type: 'success', text1: 'Link copied' });
                 }}
               >
-                <MaterialIcons name="content-copy" size={18} color={colors.primary} />
+                <MaterialIcons
+                  name="content-copy"
+                  size={18}
+                  color={colors.primary}
+                />
               </TouchableOpacity>
             </View>
             <View style={lectureFormUi.successActions}>
               <TouchableOpacity
                 onPress={finish}
-                style={[lectureFormUi.secondaryBtn, { borderColor: colors.primary }]}
+                style={[
+                  lectureFormUi.secondaryBtn,
+                  { borderColor: colors.primary },
+                ]}
               >
-                <Text style={[lectureFormUi.secondaryBtnText, { color: colors.primary }]}>
+                <Text
+                  style={[
+                    lectureFormUi.secondaryBtnText,
+                    { color: colors.primary },
+                  ]}
+                >
                   Done
                 </Text>
               </TouchableOpacity>
@@ -4028,6 +4140,38 @@ export const RenderStudentTest = ({
   const { colors } = useTheme();
   const navigation = useNavigation<any>();
   const [phase, setPhase] = useState<TestPhase>('intro');
+  const [windowNow, setWindowNow] = useState(() => Date.now());
+  const isWeb = Platform.OS === 'web';
+  const assessmentStart = safeParseDate((test as any)?.scheduledStart);
+  const assessmentDeadline = safeParseDate(
+    (test as any)?.dueDate ?? (test as any)?.endTime,
+  );
+  const assessmentWindowState = (() => {
+    const now = windowNow;
+    if (assessmentDeadline && now >= assessmentDeadline.getTime()) {
+      return 'closed';
+    }
+    if (assessmentStart && now < assessmentStart.getTime()) {
+      return 'not_started';
+    }
+    if (assessmentStart && now > assessmentStart.getTime() + 15 * 60 * 1000) {
+      return 'late';
+    }
+    return 'open';
+  })();
+  const assessmentWindowMessage =
+    assessmentWindowState === 'closed'
+      ? 'This assessment is closed. Submissions after the due date are not accepted.'
+      : assessmentWindowState === 'not_started'
+        ? 'This assessment has not started yet.'
+        : assessmentWindowState === 'late'
+          ? 'The 15-minute late-start window has ended.'
+          : null;
+  useEffect(() => {
+    if (phase !== 'intro') return;
+    const timer = setInterval(() => setWindowNow(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, [phase]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [shuffledQuestions, setShuffledQuestions] = useState<any[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -4073,14 +4217,23 @@ export const RenderStudentTest = ({
     targetResolution: CommonResolutions.HD_4_3,
     qualityPrioritization: 'speed',
   });
-  const proctorOutputs = useMemo(() => [proctorPhotoOutput], [proctorPhotoOutput]);
-  const captureProctorPhoto = async () =>
-    (
+  const webCameraRef = useRef<WebAssessmentCameraHandle>(null);
+  const proctorOutputs = useMemo(
+    () => [proctorPhotoOutput],
+    [proctorPhotoOutput],
+  );
+  const captureProctorPhoto = async () => {
+    if (isWeb) {
+      if (!webCameraRef.current) throw new Error('Web camera is unavailable.');
+      return webCameraRef.current.capture();
+    }
+    return (
       await proctorPhotoOutput.capturePhotoToFile(
         { flashMode: 'off', enableShutterSound: false },
         {},
       )
     ).filePath;
+  };
   const [livenessAttempt, setLivenessAttempt] = useState(0);
   const livenessResultRef = useRef<LivenessResult | 'skipped'>('skipped');
   const device = useCameraDevice('front');
@@ -4147,15 +4300,39 @@ export const RenderStudentTest = ({
     ['pi', 'e', '⌫', '='],
   ];
   const startTestWithSecurity = async () => {
-    if (!hasPermission) {
-      const granted = await requestPermission();
-      if (!granted) {
-        Toast.show({
-          type: 'error',
-          text1: 'Camera Required',
-          text2: 'Camera access is needed to proctor this assessment.',
-        });
-        return;
+    if (assessmentWindowMessage) {
+      Toast.show({
+        type: 'error',
+        text1: 'Assessment unavailable',
+        text2: assessmentWindowMessage,
+      });
+      return;
+    }
+    if (!isWeb) {
+      if (!hasPermission) {
+        const granted = await requestPermission();
+        if (!granted) {
+          Toast.show({
+            type: 'error',
+            text1: 'Camera Required',
+            text2: 'Camera access is needed to proctor this assessment.',
+          });
+          return;
+        }
+      }
+      if (isWeb) {
+        try {
+          await webCameraRef.current?.start();
+        } catch (error: any) {
+          Toast.show({
+            type: 'error',
+            text1: 'Camera Required',
+            text2:
+              error?.message ||
+              'Camera access is needed to proctor this assessment.',
+          });
+          return;
+        }
       }
     }
     try {
@@ -4176,9 +4353,14 @@ export const RenderStudentTest = ({
         startTime: new Date().toISOString(),
         isUnrecognizedDevice: !isRecognizedDevice,
       });
-      if (hasTimeLimit) {
-        deadlineRef.current = Date.now() + durationMinutes * 60 * 1000;
-        setTimeLeft(durationMinutes * 60);
+      if (hasTimeLimit || assessmentDeadline) {
+        const durationDeadline = Date.now() + durationMinutes * 60 * 1000;
+        deadlineRef.current = assessmentDeadline
+          ? Math.min(durationDeadline, assessmentDeadline.getTime())
+          : durationDeadline;
+        setTimeLeft(
+          Math.max(0, Math.ceil((deadlineRef.current - Date.now()) / 1000)),
+        );
       }
       // The permission dialog can flip AppState; don't count it as a strike.
       appState.current = AppState.currentState;
@@ -4214,7 +4396,10 @@ export const RenderStudentTest = ({
   const captureIdentity = async ({
     precheck = true,
     photoPath,
-  }: { precheck?: boolean; photoPath?: string } = {}): Promise<IdentityCheck> => {
+  }: {
+    precheck?: boolean;
+    photoPath?: string;
+  } = {}): Promise<IdentityCheck> => {
     if (!user.schoolAvatarUrl) {
       return {
         outcome: 'skipped',
@@ -4225,16 +4410,22 @@ export const RenderStudentTest = ({
       // The liveness camera's photo when there is one; otherwise (forced
       // submit) a silent shot from the proctoring camera.
       const sourcePath = photoPath ?? (await captureProctorPhoto());
+      const isDataUrl = sourcePath.startsWith('data:image/');
+      let base64Image = isDataUrl ? sourcePath.split(',')[1] : '';
       // Full-resolution captures are several MB; 512px is plenty for matching
       // and uploads much faster.
-      const resized = await ImageResizer.createResizedImage(
-        sourcePath,
-        512,
-        512,
-        'JPEG',
-        75,
-      );
-      if (precheck) {
+      let resized: any = null;
+      if (!isDataUrl) {
+        resized = await ImageResizer.createResizedImage(
+          sourcePath,
+          512,
+          512,
+          'JPEG',
+          75,
+        );
+        base64Image = await RNFS.readFile(resized.path, 'base64');
+      }
+      if (precheck && resized) {
         const local = precheckSelfie(resized.uri || resized.path);
         if (!local.ok) {
           return {
@@ -4244,7 +4435,6 @@ export const RenderStudentTest = ({
           };
         }
       }
-      const base64Image = await RNFS.readFile(resized.path, 'base64');
       const verification = await verifyFacialIdentity(
         base64Image,
         user.schoolAvatarUrl,
@@ -4288,20 +4478,27 @@ export const RenderStudentTest = ({
     const at = new Date().toISOString();
     try {
       const photoPath = await captureProctorPhoto();
-      const resized = await ImageResizer.createResizedImage(
-        photoPath,
-        512,
-        512,
-        'JPEG',
-        70,
-      );
+      const isDataUrl = photoPath.startsWith('data:image/');
+      let resized: any = null;
+      let base64Image = isDataUrl ? photoPath.split(',')[1] : '';
+      if (!isDataUrl) {
+        resized = await ImageResizer.createResizedImage(
+          photoPath,
+          512,
+          512,
+          'JPEG',
+          70,
+        );
+        base64Image = await RNFS.readFile(resized.path, 'base64');
+      }
       // On-device first: no face / extra people / looking away is recorded
       // instantly without an upload. Only clean shots go to the server
       // for the identity match.
-      const local = precheckSelfie(resized.uri || resized.path);
+      const local = resized
+        ? precheckSelfie(resized.uri || resized.path)
+        : { ok: true, faceCount: null, issue: null };
       let res: Awaited<ReturnType<typeof verifyFacialIdentity>>;
       if (local.ok) {
-        const base64Image = await RNFS.readFile(resized.path, 'base64');
         res = await verifyFacialIdentity(base64Image, user.schoolAvatarUrl);
         if (res.isError) {
           snapshotsRef.current.push({ at, reason, outcome: 'error' });
@@ -4428,7 +4625,7 @@ export const RenderStudentTest = ({
     if (snapshotTimerRef.current) clearTimeout(snapshotTimerRef.current);
     // Interactive liveness check first, so a photo held up to the camera
     // can't pass. Not on a forced submit: nobody is waiting to do it.
-    if (!forced && user.schoolAvatarUrl && hasPermission && device) {
+    if (!forced && !isWeb && user.schoolAvatarUrl && hasPermission && device) {
       setLivenessAttempt(a => a + 1);
       goTo('liveness');
       return;
@@ -4438,7 +4635,10 @@ export const RenderStudentTest = ({
   };
 
   /** LivenessCamera passed and took the photo. */
-  const handleLivenessCaptured = (photoPath: string, liveness: LivenessResult) => {
+  const handleLivenessCaptured = (
+    photoPath: string,
+    liveness: LivenessResult,
+  ) => {
     if (phaseRef.current !== 'liveness') return; // a forced submit took over
     livenessResultRef.current = liveness;
     completeFinalSubmit(false, photoPath);
@@ -4583,7 +4783,10 @@ export const RenderStudentTest = ({
       txtContent += `Date: ${dateString}\n`;
       txtContent += `==================================================\n\n`;
 
-      if (gradedAnswers.length > 0 && gradedAnswers[0].correctAnswer === undefined) {
+      if (
+        gradedAnswers.length > 0 &&
+        gradedAnswers[0].correctAnswer === undefined
+      ) {
         txtContent += `Correct answers are released after the test closes.\n\n`;
       }
       gradedAnswers.forEach((item, index) => {
@@ -4691,7 +4894,7 @@ export const RenderStudentTest = ({
     }
   }, [cheatingCount]);
   useEffect(() => {
-    if (!hasTimeLimit || !isTestLive) return;
+    if ((!hasTimeLimit && !assessmentDeadline) || !isTestLive) return;
     const tick = () => {
       if (deadlineRef.current) {
         setTimeLeft(
@@ -4702,9 +4905,9 @@ export const RenderStudentTest = ({
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [hasTimeLimit, isTestLive]);
+  }, [hasTimeLimit, assessmentDeadline, isTestLive]);
   useEffect(() => {
-    if (hasTimeLimit && timeLeft === 0 && isTestLive) {
+    if ((hasTimeLimit || assessmentDeadline) && timeLeft === 0 && isTestLive) {
       Toast.show({
         type: 'info',
         text1: "Time's Up",
@@ -4712,7 +4915,7 @@ export const RenderStudentTest = ({
       });
       finalSubmitRef.current(true);
     }
-  }, [timeLeft, isTestLive, hasTimeLimit]);
+  }, [timeLeft, isTestLive, hasTimeLimit, assessmentDeadline]);
 
   const warningCount = Math.max(0, MAX_GRACES - cheatingCount);
   const isUrgent = hasTimeLimit && timeLeft < 300;
@@ -4952,11 +5155,26 @@ export const RenderStudentTest = ({
                 </View>
               </View>
               <CustomButton
-                title="Verify Identity & Start"
+                title={
+                  assessmentWindowMessage
+                    ? 'Assessment Unavailable'
+                    : 'Verify Identity & Start'
+                }
                 iconName="play-arrow"
                 onPress={startTestWithSecurity}
+                disabled={!!assessmentWindowMessage}
                 style={CourseActionStyles.testFullWidthBtn}
               />
+              {assessmentWindowMessage && (
+                <Text
+                  style={[
+                    CourseActionStyles.testWindowNotice,
+                    { color: colors.criticalSeverity },
+                  ]}
+                >
+                  {assessmentWindowMessage}
+                </Text>
+              )}
             </ScrollView>
           </View>
         </View>
@@ -5637,25 +5855,36 @@ export const RenderStudentTest = ({
         buttons={buttons}
         colors={colors}
       />
-      {device != null &&
+      {isWeb && (
+        <View style={CourseActionStyles.testMiniCamera} pointerEvents="none">
+          <WebAssessmentCamera
+            ref={webCameraRef}
+            active={isStarted && !isFinal}
+          />
+        </View>
+      )}
+      {!isWeb &&
+        device != null &&
         hasPermission &&
         isStarted &&
         !isFinal &&
         // The liveness check needs the front camera to itself.
         phase !== 'liveness' && (
-        <View style={CourseActionStyles.testMiniCamera} pointerEvents="none">
-          <Camera
-            style={StyleSheet.absoluteFill}
-            device={device}
-            isActive={true}
-            outputs={proctorOutputs}
-          />
-          <View style={CourseActionStyles.testCameraLive}>
-            <View style={CourseActionStyles.testCameraLiveDot} />
-            <Text style={CourseActionStyles.testCameraLiveText}>PROCTORED</Text>
+          <View style={CourseActionStyles.testMiniCamera} pointerEvents="none">
+            <Camera
+              style={StyleSheet.absoluteFill}
+              device={device}
+              isActive={true}
+              outputs={proctorOutputs}
+            />
+            <View style={CourseActionStyles.testCameraLive}>
+              <View style={CourseActionStyles.testCameraLiveDot} />
+              <Text style={CourseActionStyles.testCameraLiveText}>
+                PROCTORED
+              </Text>
+            </View>
           </View>
-        </View>
-      )}
+        )}
     </SafeAreaView>
   );
 };
@@ -6062,7 +6291,8 @@ export const LecturerLectureScheduleView = ({
     const end = resolveLectureTime(item, 'end');
     // A lecture whose end time is behind us can no longer be edited or deleted.
     const hasPassed =
-      isFinished || (!isOngoing && !!(end ?? start) && (end ?? start)!.getTime() < clock);
+      isFinished ||
+      (!isOngoing && !!(end ?? start) && (end ?? start)!.getTime() < clock);
     const canAddToCalendar = !!start && start.getTime() > clock && !isFinished;
     // Late attendance is allowed after a physical class ends.
     const canAct =
@@ -6519,10 +6749,7 @@ export const GradeAccelerator = ({ courseId }: { courseId: string }) => {
 
   const rows = useMemo(() => {
     const computed = data.map(s => {
-      const attendance = attendanceOverview(
-        s,
-        summary?.lecturesHeld ?? 0,
-      );
+      const attendance = attendanceOverview(s, summary?.lecturesHeld ?? 0);
       // Normalise so a missing component doesn't cap the final score.
       const pct = weightTotal
         ? (attendance.percentage * attW + (s.testPct ?? 0) * testW) /
@@ -8738,6 +8965,13 @@ export const CourseActionStyles = StyleSheet.create({
     alignItems: 'center',
     elevation: 10,
     gap: 10,
+  },
+  testWindowNotice: {
+    fontSize: 12,
+    lineHeight: 18,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginTop: 10,
   },
   testStatusTitle: {
     fontSize: 18,

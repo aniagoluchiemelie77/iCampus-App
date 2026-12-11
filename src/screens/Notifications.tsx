@@ -27,6 +27,7 @@ import {
   notificationGroupKey,
 } from '../utils/notificationNavigation';
 import { LectureReminderModal } from '../components/LectureReminderModal';
+import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
 type NotificationTab = 'all' | 'unread' | 'finance';
 const TABS: { id: NotificationTab; label: string }[] = [
@@ -99,8 +100,7 @@ const Notifications = () => {
               ...notif,
               payload: {
                 ...payload,
-                primaryUser:
-                  payload.username || payload.firstname || 'Someone',
+                primaryUser: payload.username || payload.firstname || 'Someone',
                 othersCount: (existing.payload?.othersCount ?? 0) + 1,
                 unreadCount: (existing.payload?.unreadCount ?? 0) + 1,
               },
@@ -109,8 +109,7 @@ const Notifications = () => {
               ...notif,
               payload: {
                 ...payload,
-                primaryUser:
-                  payload.username || payload.firstname || 'Someone',
+                primaryUser: payload.username || payload.firstname || 'Someone',
                 othersCount: 0,
                 unreadCount: 1,
               },
@@ -175,8 +174,7 @@ const Notifications = () => {
         ? {
             iconName: 'account-balance-wallet',
             title: 'No finance activity yet',
-            subtitle:
-              'Payments, payouts and iCash updates will show up here.',
+            subtitle: 'Payments, payouts and iCash updates will show up here.',
           }
         : {
             iconName: 'notifications-none',
@@ -213,25 +211,36 @@ const Notifications = () => {
               activeOpacity={0.8}
               style={[
                 styles.tab,
-                { borderColor: colors.primary },
-                isActive && { backgroundColor: colors.primary },
+                {
+                  borderColor: isActive ? colors.primary : colors.border,
+                  backgroundColor: isActive
+                    ? colors.primary
+                    : colors.backgroundSecondary,
+                },
               ]}
             >
               <Text
                 style={[
                   styles.tabText,
-                  { color: isActive ? '#fff' : colors.primary },
+                  { color: isActive ? '#fff' : colors.textDarker },
                 ]}
               >
                 {tab.label}
               </Text>
-              {tab.id === 'unread' && activeTab !== 'unread' && unreadCount > 0 && (
-                <View style={[styles.tabBadge, { backgroundColor: colors.primary }]}>
-                  <Text style={styles.tabBadgeText}>
-                    {unreadCount > 99 ? '99+' : unreadCount}
-                  </Text>
-                </View>
-              )}
+              {tab.id === 'unread' &&
+                activeTab !== 'unread' &&
+                unreadCount > 0 && (
+                  <View
+                    style={[
+                      styles.tabBadge,
+                      { backgroundColor: colors.primary },
+                    ]}
+                  >
+                    <Text style={styles.tabBadgeText}>
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </Text>
+                  </View>
+                )}
             </TouchableOpacity>
           );
         })}
@@ -244,23 +253,62 @@ const Notifications = () => {
           style={{ marginTop: 30 }}
         />
       ) : (
-        <FlatList
-          data={notifications}
-          keyExtractor={item => item.notificationId || item.id}
-          renderItem={({ item }) => (
-            <NotificationItem
-              item={item}
-              handleNotificationPress={() => handleNotificationPress(item)}
-            />
+        <>
+          {notifications.length > 0 && (
+            <View style={styles.sectionHeader}>
+              <View>
+                <Text
+                  style={[styles.sectionTitle, { color: colors.textDarker }]}
+                >
+                  {activeTab === 'unread'
+                    ? 'Unread notifications'
+                    : activeTab === 'finance'
+                      ? 'Financial activity'
+                      : 'Latest notifications'}
+                </Text>
+                <Text style={[styles.sectionSubtitle, { color: colors.text }]}>
+                  {notifications.length}{' '}
+                  {notifications.length === 1 ? 'update' : 'updates'}
+                </Text>
+              </View>
+              <View
+                style={[
+                  styles.sectionIcon,
+                  { backgroundColor: colors.primary + '15' },
+                ]}
+              >
+                <MaterialIcons
+                  name={
+                    activeTab === 'finance'
+                      ? 'account-balance-wallet'
+                      : activeTab === 'unread'
+                        ? 'mark-email-unread'
+                        : 'notifications'
+                  }
+                  size={20}
+                  color={colors.primary}
+                />
+              </View>
+            </View>
           )}
-          refreshing={loading}
-          onRefresh={fetchNotifications}
-          ListEmptyComponent={<EmptyState {...emptyState} />}
-          contentContainerStyle={[
-            styles.listContent,
-            notifications.length === 0 && { flexGrow: 1 },
-          ]}
-        />
+          <FlatList
+            data={notifications}
+            keyExtractor={item => item.notificationId || item.id}
+            renderItem={({ item }) => (
+              <NotificationItem
+                item={item}
+                handleNotificationPress={() => handleNotificationPress(item)}
+              />
+            )}
+            refreshing={loading}
+            onRefresh={fetchNotifications}
+            ListEmptyComponent={<EmptyState {...emptyState} />}
+            contentContainerStyle={[
+              styles.listContent,
+              notifications.length === 0 && { flexGrow: 1 },
+            ]}
+          />
+        </>
       )}
       <LectureReminderModal
         info={lectureReminder}
@@ -277,19 +325,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 16,
-    marginHorizontal: 15,
+    marginBottom: 18,
+    marginHorizontal: 16,
+    padding: 5,
+    borderRadius: 18,
   },
   tab: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    borderWidth: 1.2,
-    borderRadius: 20,
-    paddingHorizontal: 16,
-    paddingVertical: 7,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 15,
+    paddingVertical: 9,
   },
-  tabText: { fontSize: 13, fontWeight: '700' },
+  tabText: { fontSize: 13, fontWeight: '800' },
   tabBadge: {
     minWidth: 18,
     height: 18,
@@ -299,7 +349,30 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tabBadgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
-  listContent: { marginHorizontal: 15, paddingBottom: 30 },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginHorizontal: 16,
+    marginBottom: 12,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  sectionSubtitle: {
+    fontSize: 12,
+    marginTop: 3,
+    opacity: 0.68,
+  },
+  sectionIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  listContent: { marginHorizontal: 16, paddingBottom: 30 },
   rightElementBtn: {
     paddingHorizontal: 10,
     height: 38,

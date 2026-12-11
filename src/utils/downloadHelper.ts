@@ -1,4 +1,5 @@
 import ReactNativeBlobUtil from 'react-native-blob-util';
+import RNFS from 'react-native-fs';
 import { Platform, PermissionsAndroid, Alert } from 'react-native';
 import Toast from 'react-native-toast-message';
 
@@ -37,10 +38,7 @@ export const downloadFile = async (
       return true;
     }
 
-    if (
-      Platform.OS === 'android' &&
-      Number(Platform.Version) < 29
-    ) {
+    if (Platform.OS === 'android' && Number(Platform.Version) < 29) {
       const granted = await PermissionsAndroid.request(
         PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
       );
@@ -70,9 +68,22 @@ export const downloadFile = async (
           : undefined,
     };
 
-    const res = await ReactNativeBlobUtil.config(configOptions).fetch('GET', url);
+    const res = await ReactNativeBlobUtil.config(configOptions).fetch(
+      'GET',
+      url,
+    );
     if (Platform.OS === 'ios') {
-      ReactNativeBlobUtil.ios.previewDocument(res.path());
+      const destination = `${RNFS.DocumentDirectoryPath}/${name}`;
+      if (await RNFS.exists(destination)) {
+        await RNFS.unlink(destination);
+      }
+      await RNFS.copyFile(res.path(), destination);
+      ReactNativeBlobUtil.ios.previewDocument(destination);
+      notify(
+        'Saved to Files',
+        `${name} was saved to iCampus Files.`,
+        'success',
+      );
     } else {
       notify('Success', 'File downloaded to your Downloads folder', 'success');
     }

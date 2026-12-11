@@ -14,6 +14,7 @@ export const NotificationItem = ({
 }) => {
   const { colors } = useTheme();
   const isWelcomeNotification = item.actionType === 'WELCOME_USER';
+  const isUnread = item.isRead !== true;
   const getIcon = () => {
     if (isWelcomeNotification) {
       return { name: 'celebration' };
@@ -93,15 +94,21 @@ export const NotificationItem = ({
     ? item.payload.attachments[0]?.type
     : null;
   const lecturerName =
-    item.payload?.lecturerName ||
-    item.payload?.instructorName;
+    item.payload?.lecturerName || item.payload?.instructorName;
   const isCourseUpload =
     item.actionType === 'ASSIGNMENT_CREATED' ||
     item.actionType === 'MATERIAL_UPLOADED';
+  const categoryLabel =
+    item.category === 'classroom'
+      ? 'Classroom'
+      : item.category
+        ? `${item.category.charAt(0).toUpperCase()}${item.category.slice(1)}`
+        : 'Update';
 
   return (
     <TouchableOpacity
       onPress={handleNotificationPress}
+      activeOpacity={0.82}
       style={[
         styles.card,
         isWelcomeNotification
@@ -110,18 +117,32 @@ export const NotificationItem = ({
               backgroundColor: colors.backgroundSecondary,
               borderColor: colors.primaryTint,
             }
-          : !item.isRead
-            ? { backgroundColor: '#fadccc' }
-            : { backgroundColor: colors.background },
+          : isUnread
+            ? {
+                backgroundColor: colors.primary + '10',
+                borderColor: colors.primary + '38',
+              }
+            : {
+                backgroundColor: colors.backgroundSecondary,
+                borderColor: colors.border + '80',
+              },
       ]}
     >
+      {isUnread && (
+        <View
+          style={[styles.unreadRail, { backgroundColor: colors.primary }]}
+        />
+      )}
       <View
         style={[
           styles.iconContainer,
-          isWelcomeNotification && {
-            ...styles.welcomeIconContainer,
-            backgroundColor: colors.primary,
+          {
+            backgroundColor: isUnread
+              ? colors.primary + '18'
+              : colors.background,
+            borderColor: isUnread ? colors.primary + '22' : colors.border,
           },
+          isWelcomeNotification && styles.welcomeIconContainer,
         ]}
       >
         <MaterialIcons
@@ -132,11 +153,23 @@ export const NotificationItem = ({
       </View>
 
       <View style={styles.content}>
-        {isWelcomeNotification && (
-          <Text style={[styles.welcomeEyebrow, { color: colors.primary }]}>
-            YOUR ACCOUNT IS READY
+        <View style={styles.metaRow}>
+          <Text
+            style={[
+              styles.category,
+              { color: isUnread ? colors.primary : colors.text },
+            ]}
+          >
+            {isWelcomeNotification ? 'YOUR ACCOUNT IS READY' : categoryLabel}
           </Text>
-        )}
+          {isUnread && (
+            <View
+              style={[styles.unreadBadge, { backgroundColor: colors.primary }]}
+            >
+              <Text style={styles.unreadBadgeText}>NEW</Text>
+            </View>
+          )}
+        </View>
         <Text
           style={[
             styles.title,
@@ -163,10 +196,7 @@ export const NotificationItem = ({
         {attachment?.url ? (
           <Image
             source={{ uri: attachment.url }}
-            style={[
-              styles.thumbnail,
-              { borderColor: colors.border },
-            ]}
+            style={[styles.thumbnail, { borderColor: colors.border }]}
             resizeMode="cover"
           />
         ) : null}
@@ -184,11 +214,18 @@ export const NotificationItem = ({
             </Text>
           </View>
         ) : null}
-        <Text style={[styles.time, { color: colors.text }]}>
-          {parsedDate
-            ? dayjs(parsedDate).format('MMM D, YYYY • h:mm A')
-            : 'Recent'}
-        </Text>
+        <View style={styles.footer}>
+          <Text style={[styles.time, { color: colors.text }]}>
+            {parsedDate
+              ? dayjs(parsedDate).format('MMM D, YYYY • h:mm A')
+              : 'Recent'}
+          </Text>
+          <MaterialIcons
+            name="chevron-right"
+            size={20}
+            color={isUnread ? colors.primary : colors.text}
+          />
+        </View>
       </View>
     </TouchableOpacity>
   );
@@ -197,13 +234,36 @@ export const NotificationItem = ({
 const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
-    marginBottom: 20,
-    elevation: 1,
-    padding: 15,
+    marginBottom: 12,
+    elevation: 2,
+    padding: 16,
     alignItems: 'flex-start',
-    borderRadius: 10,
+    borderRadius: 18,
+    borderWidth: 1,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
   },
-  iconContainer: { marginRight: 12, justifyContent: 'center' },
+  unreadRail: {
+    position: 'absolute',
+    left: 0,
+    top: 16,
+    bottom: 16,
+    width: 4,
+    borderTopRightRadius: 4,
+    borderBottomRightRadius: 4,
+  },
+  iconContainer: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    marginRight: 13,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+  },
   welcomeCard: {
     borderWidth: 1,
     padding: 18,
@@ -214,11 +274,32 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
   },
   content: { flex: 1 },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 5,
+  },
+  category: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  unreadBadge: {
+    borderRadius: 10,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+  },
+  unreadBadgeText: {
+    color: '#fff',
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.5,
+  },
   attachmentHint: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -226,7 +307,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   attachmentText: { fontSize: 12, fontWeight: '600' },
-  actor: { fontSize: 12, fontWeight: '700', marginBottom: 6 },
+  actor: { fontSize: 12, fontWeight: '700', marginBottom: 8 },
   thumbnail: {
     width: '100%',
     height: 118,
@@ -234,14 +315,14 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     marginBottom: 8,
   },
-  title: { fontWeight: 'bold', fontSize: 14, marginBottom: 4 },
-  welcomeEyebrow: {
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    marginBottom: 5,
-  },
+  title: { fontWeight: '800', fontSize: 15, lineHeight: 20, marginBottom: 5 },
   welcomeTitle: { fontSize: 17, marginBottom: 7 },
-  time: { fontSize: 11 },
-  message: { fontSize: 12, lineHeight: 18, marginBottom: 8 },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+  },
+  time: { fontSize: 11, opacity: 0.68 },
+  message: { fontSize: 13, lineHeight: 20, marginBottom: 8, opacity: 0.88 },
 });

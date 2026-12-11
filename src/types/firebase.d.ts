@@ -131,7 +131,12 @@ type AssessmentReminderPayload = {
   courseId: string;
   assessmentId: string;
   testTitle: string;
-  reminderType: 'start' | 'deadline';
+  reminderType:
+    | 'start'
+    | 'live'
+    | 'deadline-day'
+    | 'deadline-hour'
+    | 'deadline';
   scheduledStart?: Date | string;
   dueDate?: Date | string;
   course?: {

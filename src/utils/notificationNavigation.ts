@@ -118,7 +118,8 @@ export const getLectureReminderInfo = (
       topicName,
       lectureType,
       location: payload.location || '',
-      startTime: payload.startTime || payload.startAt || new Date().toISOString(),
+      startTime:
+        payload.startTime || payload.startAt || new Date().toISOString(),
       endTime:
         payload.endTime ||
         payload.endAt ||
@@ -163,7 +164,9 @@ export const showLectureReminderPrompt = (
   const endMs = (info.end ?? info.start)?.getTime();
   const fallbackEnd = info.end ? 0 : 3 * 60 * 60 * 1000;
   if (endMs !== undefined && Date.now() > endMs + fallbackEnd) {
-    Alert.alert('Lecture has ended', `"${info.topicName}" is already over.`, [{ text: 'OK' }]);
+    Alert.alert('Lecture has ended', `"${info.topicName}" is already over.`, [
+      { text: 'OK' },
+    ]);
     return true;
   }
   if (onShow) {
@@ -299,7 +302,9 @@ export const navigateForNotification = (
       break;
 
     case 'LIVE_CLASS_STARTED':
-      if (showLectureReminderPrompt(navigation, item, user, onLectureReminder)) {
+      if (
+        showLectureReminderPrompt(navigation, item, user, onLectureReminder)
+      ) {
         return;
       }
       if (payload.lectureId) {
@@ -335,7 +340,9 @@ export const navigateForNotification = (
       // Straight to the scanner: the payload has what it needs.
       const lectureId =
         payload.lectureId ||
-        (item.relatedEntity?.entityType === 'lecture' ? item.relatedEntity.entityId : null);
+        (item.relatedEntity?.entityType === 'lecture'
+          ? item.relatedEntity.entityId
+          : null);
       if (lectureId && user.usertype === 'student') {
         navigation.navigate('StudentAttendanceScanner', {
           lecture: {
@@ -367,6 +374,10 @@ export const navigateForNotification = (
       return;
 
     case 'TEST_CREATED':
+      navigation.navigate('NotificationDetails', { notification: item });
+      return;
+
+    case 'ASSESSMENT_REMINDER':
       openCoursePage('Assessments', {
         assessmentId:
           item.relatedEntity?.entityType === 'assessment'
@@ -375,22 +386,15 @@ export const navigateForNotification = (
       });
       return;
 
-    case 'ASSESSMENT_REMINDER':
-      openCoursePage('Assessments', {
-        assessmentId:
-          payload.assessmentId ||
-          (item.relatedEntity?.entityType === 'assessment'
-            ? item.relatedEntity.entityId
-            : undefined),
-      });
+    case 'ASSIGNMENT_CREATED':
+    case 'MATERIAL_UPLOADED':
+      navigation.navigate('NotificationDetails', { notification: item });
       return;
 
-    case 'ASSIGNMENT_CREATED':
     case 'ASSIGNMENT_REMOVED':
       openCoursePage('Assignments');
       return;
 
-    case 'MATERIAL_UPLOADED':
     case 'MATERIAL_DELETED':
       openCoursePage('Course Materials');
       return;
