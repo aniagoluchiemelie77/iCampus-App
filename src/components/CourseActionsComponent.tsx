@@ -485,7 +485,7 @@ const WebDateTimePickerModal = ({
               }
             },
             style: {
-              width: '100%',
+              flex: 1,
               boxSizing: 'border-box',
               minHeight: 52,
               padding: '0 12px',

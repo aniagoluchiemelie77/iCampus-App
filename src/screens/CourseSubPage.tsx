@@ -965,7 +965,8 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
                 </>
               )}
             </View>
-            {scheduledLecture?.lectureType === 'Online' && (
+            {scheduledLecture?.lectureType === 'Online' &&
+              !!scheduledLecture.location && (
               <>
                 <View style={[lectureSuccessUi.meetingLink, { borderColor: colors.border }]}>
                   <MaterialIcons name="videocam" size={18} color={colors.primary} />
