@@ -8,38 +8,78 @@ const notify = (title: string, message: string, type: 'success' | 'error') =>
     ? Toast.show({ type, text1: title, text2: message })
     : Alert.alert(title, message);
 
-export const downloadFile = async (url: string, fileName: string) => {
-  if (Platform.OS === 'android') {
-    const granted = await PermissionsAndroid.request(
-      PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE
-    );
-    if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-      Alert.alert('Permission Denied', 'You need to give storage permission to download files.');
-      return;
-    }
-  }
+const safeFileName = (fileName: string) =>
+  fileName.replace(/[<>:"/\\|?*\u0000-\u001F]/g, '-').trim() ||
+  'icampus-attachment';
 
-  const { dirs } = ReactNativeBlobUtil.fs;
-  const dirToSave = Platform.OS === 'ios' ? dirs.DocumentDir : dirs.DownloadDir;
-  const configOptions = {
-    fileCache: true,
-    addAndroidDownloads: {
-      useDownloadManager: true,
-      notification: true,
-      path: `${dirToSave}/${fileName}`,
-      description: 'Downloading file...',
-    },
-  };
-
+export const downloadFile = async (
+  url: string,
+  fileName: string,
+): Promise<boolean> => {
+  const name = safeFileName(fileName);
   try {
+    if (Platform.OS === 'web') {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Attachment download failed.');
+      const blob = await response.blob();
+      const browserDocument = (globalThis as any).document;
+      const browserUrl = (globalThis as any).URL;
+      const objectUrl = browserUrl.createObjectURL(blob);
+      const link = browserDocument.createElement('a');
+      link.href = objectUrl;
+      link.download = name;
+      link.style.display = 'none';
+      browserDocument.body.appendChild(link);
+      link.click();
+      link.remove();
+      browserUrl.revokeObjectURL(objectUrl);
+      notify('Download started', `${name} is downloading.`, 'success');
+      return true;
+    }
+
+    if (
+      Platform.OS === 'android' &&
+      Number(Platform.Version) < 29
+    ) {
+      const granted = await PermissionsAndroid.request(
+        PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
+      );
+      if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
+        Alert.alert(
+          'Permission Denied',
+          'Allow storage access to download this attachment.',
+        );
+        return false;
+      }
+    }
+
+    const { dirs } = ReactNativeBlobUtil.fs;
+    const dirToSave =
+      Platform.OS === 'ios' ? dirs.DocumentDir : dirs.DownloadDir;
+    const configOptions = {
+      fileCache: true,
+      addAndroidDownloads:
+        Platform.OS === 'android'
+          ? {
+              useDownloadManager: true,
+              notification: true,
+              title: name,
+              path: `${dirToSave}/${name}`,
+              description: 'Downloading iCampus attachment...',
+            }
+          : undefined,
+    };
+
     const res = await ReactNativeBlobUtil.config(configOptions).fetch('GET', url);
     if (Platform.OS === 'ios') {
       ReactNativeBlobUtil.ios.previewDocument(res.path());
     } else {
       notify('Success', 'File downloaded to your Downloads folder', 'success');
     }
+    return true;
   } catch (error) {
     console.error('Download error:', error);
     notify('Error', 'Could not download file.', 'error');
+    return false;
   }
 };

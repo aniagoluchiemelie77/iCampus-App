@@ -1,0 +1,55 @@
+const mockBlobUtilConfig = jest.fn();
+
+jest.mock('react-native-blob-util', () => ({
+  config: (...args: any[]) => mockBlobUtilConfig(...args),
+  fs: { dirs: { DocumentDir: '/documents', DownloadDir: '/downloads' } },
+  ios: { previewDocument: jest.fn() },
+}));
+jest.mock('react-native-toast-message', () => ({ show: jest.fn() }));
+jest.mock('react-native', () => ({
+  Platform: { OS: 'web', Version: 0 },
+  PermissionsAndroid: {
+    PERMISSIONS: { WRITE_EXTERNAL_STORAGE: 'storage' },
+    RESULTS: { GRANTED: 'granted' },
+  },
+  Alert: { alert: jest.fn() },
+}));
+
+const { downloadFile } = require('../src/utils/downloadHelper');
+
+describe('downloadFile', () => {
+  it('downloads a named Blob on web', async () => {
+    const blob = new Blob(['attachment']);
+    const link = {
+      href: '',
+      download: '',
+      style: { display: '' },
+      click: jest.fn(),
+      remove: jest.fn(),
+    };
+    const createObjectURL = jest.fn(() => 'blob:attachment');
+    const revokeObjectURL = jest.fn();
+    const appendChild = jest.fn();
+
+    (globalThis as any).fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      blob: jest.fn().mockResolvedValue(blob),
+    });
+    (globalThis as any).document = {
+      createElement: jest.fn(() => link),
+      body: { appendChild },
+    };
+    (globalThis as any).URL.createObjectURL = createObjectURL;
+    (globalThis as any).URL.revokeObjectURL = revokeObjectURL;
+
+    await expect(
+      downloadFile('https://example.test/file.pdf', 'lecture notes.pdf'),
+    ).resolves.toBe(true);
+
+    expect(createObjectURL).toHaveBeenCalledWith(blob);
+    expect(link.download).toBe('lecture notes.pdf');
+    expect(appendChild).toHaveBeenCalledWith(link);
+    expect(link.click).toHaveBeenCalled();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:attachment');
+  });
+});

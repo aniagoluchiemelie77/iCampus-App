@@ -629,6 +629,8 @@ const CreateAssignmentModal = ({
         url: string;
         type: 'image' | 'file';
         fileName: string;
+        mimeType?: string;
+        size?: number;
       }> = [];
       setIsUploadingMedia(selectedImages.length > 0 || !!selectedFile);
       const attachmentCount = selectedImages.length + (selectedFile ? 1 : 0);

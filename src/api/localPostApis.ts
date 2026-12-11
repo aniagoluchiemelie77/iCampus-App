@@ -2021,6 +2021,8 @@ export const createAssignment = async (
       url: string;
       type: 'image' | 'file';
       fileName: string;
+      mimeType?: string;
+      size?: number;
     }>;
   },
 ): Promise<ApiResponse> => {
@@ -2047,7 +2049,13 @@ export const uploadAssignmentAttachments = async (
 ): Promise<{
   success: boolean;
   urls: string[];
-  attachments: Array<{ url: string; type: 'image' | 'file'; fileName: string }>;
+  attachments: Array<{
+    url: string;
+    type: 'image' | 'file';
+    fileName: string;
+    mimeType?: string;
+    size?: number;
+  }>;
   error?: string;
 }> => {
   try {
@@ -2079,11 +2087,22 @@ export const uploadAssignmentAttachments = async (
       ? result.attachments.filter(
           (attachment: any) =>
             typeof attachment?.url === 'string' &&
-            typeof attachment?.fileName === 'string',
+            typeof (attachment?.fileName || attachment?.name) === 'string',
         )
+          .map((attachment: any) => ({
+            url: attachment.url,
+            type: (attachment.mimeType || '').startsWith('image/')
+              ? 'image'
+              : 'file',
+            fileName: attachment.fileName || attachment.name,
+            mimeType: attachment.mimeType,
+            size: attachment.size,
+          }))
       : result.urls.map((url: string, index: number) => ({
           url,
-          type: 'file',
+          type: /\.(png|jpe?g|webp|gif|heic)$/i.test(url)
+            ? 'image'
+            : 'file',
           fileName: files[index]?.name || `Assignment attachment ${index + 1}`,
         }));
     return { success: true, urls: result.urls, attachments };

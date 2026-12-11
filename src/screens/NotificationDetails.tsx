@@ -36,48 +36,127 @@ const HIDDEN_PAYLOAD_KEYS = new Set([
   'username',
 ]);
 
-type Attachment = { url: string; type?: string; fileName?: string | null };
+type Attachment = {
+  url: string;
+  type?: string;
+  fileName?: string | null;
+  mimeType?: string;
+  size?: number;
+};
+
+const formatBytes = (bytes?: number) => {
+  if (!Number.isFinite(bytes) || !bytes || bytes <= 0) return null;
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
 
 /** Memo images (and files) attached by school or iCampus admins. */
 function NotificationAttachments({ attachments }: { attachments: Attachment[] }) {
   const { colors } = useTheme();
   const width = useContentWidth();
   const [viewing, setViewing] = useState<string | null>(null);
+  const [downloadingUrl, setDownloadingUrl] = useState<string | null>(null);
   const images = attachments.filter(a => a.type === 'image');
   const files = attachments.filter(a => a.type === 'file');
-  const single = images.length === 1;
+  const handleDownload = async (attachment: Attachment) => {
+    if (downloadingUrl) return;
+    setDownloadingUrl(attachment.url);
+    await downloadFile(
+      attachment.url,
+      (attachment.fileName || 'course-attachment').replace(/[\\/]/g, '-'),
+    );
+    setDownloadingUrl(null);
+  };
   return (
     <View style={styles.attachments}>
+      <View style={styles.attachmentsHeadingRow}>
+        <View>
+          <Text
+            style={[styles.attachmentsHeading, { color: colors.textDarker }]}
+          >
+            Attachments
+          </Text>
+          <Text
+            style={[styles.attachmentsSubheading, { color: colors.text }]}
+          >
+            {attachments.length} {attachments.length === 1 ? 'file' : 'files'}{' '}
+            uploaded
+          </Text>
+        </View>
+        <View
+          style={[
+            styles.attachmentsCount,
+            { backgroundColor: colors.primary + '18' },
+          ]}
+        >
+          <MaterialIcons name="attachment" size={18} color={colors.primary} />
+          <Text
+            style={[styles.attachmentsCountText, { color: colors.primary }]}
+          >
+            {attachments.length}
+          </Text>
+        </View>
+      </View>
       <View style={styles.imageGrid}>
         {images.map(image => (
-          <Pressable
-            key={image.url}
-            accessibilityRole="imagebutton"
-            accessibilityLabel="Open attached image"
-            onPress={() => setViewing(image.url)}
-            style={[
-              styles.imageTile,
-              { borderColor: colors.border },
-              single ? styles.imageSingle : styles.imageHalf,
-            ]}
-          >
-            <Image
-              source={{ uri: image.url }}
-              style={styles.image}
-              resizeMode={single ? 'contain' : 'cover'}
-            />
-          </Pressable>
+          <View key={image.url} style={styles.imageCard}>
+            <Pressable
+              accessibilityRole="imagebutton"
+              accessibilityLabel="Open attached image"
+              onPress={() => setViewing(image.url)}
+              style={[
+                styles.imageTile,
+                {
+                  borderColor: colors.border,
+                  backgroundColor: colors.background,
+                },
+              ]}
+            >
+              <Image
+                source={{ uri: image.url }}
+                style={styles.image}
+                resizeMode="contain"
+              />
+            </Pressable>
+            <View
+              style={[styles.imageFooter, { borderColor: colors.border }]}
+            >
+              <View style={styles.fileCopy}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.fileName, { color: colors.textDarker }]}
+                >
+                  {image.fileName || 'Uploaded image'}
+                </Text>
+                <Text style={[styles.fileHint, { color: colors.text }]}>
+                  {formatBytes(image.size) || 'Image attachment'}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Download ${image.fileName || 'image'}`}
+                disabled={!!downloadingUrl}
+                onPress={() => handleDownload(image)}
+                style={[
+                  styles.downloadButton,
+                  {
+                    backgroundColor: colors.primary,
+                    opacity: downloadingUrl === image.url ? 0.55 : 1,
+                  },
+                ]}
+              >
+                <MaterialIcons name="download" size={20} color="#fff" />
+              </Pressable>
+            </View>
+          </View>
         ))}
       </View>
       {files.map(file => (
         <Pressable
           key={file.url}
-          onPress={() =>
-            downloadFile(
-              file.url,
-              (file.fileName || 'course-attachment').replace(/[\\/]/g, '-'),
-            )
-          }
+          disabled={!!downloadingUrl}
+          onPress={() => handleDownload(file)}
           style={[
             styles.fileRow,
             {
@@ -106,13 +185,16 @@ function NotificationAttachments({ attachments }: { attachments: Attachment[] })
               {file.fileName || 'Course attachment'}
             </Text>
             <Text style={[styles.fileHint, { color: colors.text }]}>
-              Tap to download
+              {formatBytes(file.size) || 'Document'} · Tap to download
             </Text>
           </View>
           <View
             style={[
               styles.downloadButton,
-              { backgroundColor: colors.primary },
+              {
+                backgroundColor: colors.primary,
+                opacity: downloadingUrl === file.url ? 0.55 : 1,
+              },
             ]}
           >
             <MaterialIcons name="download" size={20} color="#fff" />
@@ -672,30 +754,65 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 24,
   },
+  attachmentsHeadingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  attachmentsHeading: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  attachmentsSubheading: {
+    fontSize: 12,
+    marginTop: 3,
+    opacity: 0.72,
+  },
+  attachmentsCount: {
+    minWidth: 48,
+    height: 36,
+    borderRadius: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+  },
+  attachmentsCountText: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
   imageGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
   },
-  imageTile: {
+  imageCard: {
+    width: '100%',
     borderRadius: 16,
+    overflow: 'hidden',
+  },
+  imageTile: {
+    width: '100%',
+    aspectRatio: 16 / 10,
+    minHeight: 220,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
-    backgroundColor: '#00000008',
-  },
-  imageSingle: {
-    width: '100%',
-    aspectRatio: 3 / 4,
-    maxHeight: 640,
-  },
-  imageHalf: {
-    flexGrow: 1,
-    flexBasis: '45%',
-    aspectRatio: 1,
   },
   image: {
     width: '100%',
     height: '100%',
+  },
+  imageFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderTopWidth: 0,
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 16,
   },
   fileRow: {
     flexDirection: 'row',
