@@ -1,4 +1,4 @@
-import React, { useState, useEffect, ReactNode, useRef } from 'react';
+import React, { useState, useEffect, ReactNode, useRef, useMemo } from 'react';
 import PagerView from 'react-native-pager-view';
 import {
   View,
@@ -37,6 +37,7 @@ import {
 import { initialState } from '../context/UserSlice.ts';
 import { SearchScreen } from '../components/SearchScreen';
 import ClassroomScreenComponent from '../components/Classroomcomponent';
+import { QuickPublicMeeting } from '../components/CourseActionsComponent';
 import { useTheme } from '../context/ThemeContext';
 import { PageHeader } from '../components/PageHeader';
 import {
@@ -179,6 +180,8 @@ const HomeScreen = () => {
   const rawRole = user?.usertype || 'student';
   const { showAssessmentPrompt } = usePersistentActions();
   const isClassroomAllowed = userType === 'student' || userType === 'lecturer';
+  const isMeetingTabAllowed =
+    userType === 'otherUser' || userType === 'enterprise';
   // Desktop web: the app shell draws the profile menu (left) and the
   // actions rail (right); this screen is the middle column.
   const shell = useDesktopShell();
@@ -198,9 +201,15 @@ const HomeScreen = () => {
   const filteredOrders = pendingOrders.filter(
     order => order.buyerId === user?.uid && order.status !== 'completed',
   );
-  const screens = isClassroomAllowed
-    ? ['home', 'classroom', 'search', 'store']
-    : ['home', 'search', 'store'];
+  const screens = useMemo(
+    () =>
+      isClassroomAllowed
+        ? ['home', 'classroom', 'search', 'store']
+        : isMeetingTabAllowed
+          ? ['home', 'meeting', 'search', 'store']
+          : ['home', 'search', 'store'],
+    [isClassroomAllowed, isMeetingTabAllowed],
+  );
   const handlePageSelected = (e: any) => {
     setFabMenuVisible(false);
     const index = e.nativeEvent.position;
@@ -212,6 +221,8 @@ const HomeScreen = () => {
         return 'iCampus';
       case 'classroom':
         return 'iCampus Classroom';
+      case 'meeting':
+        return 'Quick Online Meeting';
       case 'search':
         return 'iCampus Search';
       case 'store':
@@ -290,7 +301,7 @@ const HomeScreen = () => {
         <AdsRail />
       ),
     [activeIcon],
-    activeIcon !== 'classroom',
+    activeIcon !== 'classroom' && activeIcon !== 'meeting',
   );
   const handleTabPress = (screenName: string) => {
     setFabMenuVisible(false);
@@ -368,14 +379,12 @@ const HomeScreen = () => {
   useEffect(() => {
     const requestedTab = route.params?.activeTab;
     if (!requestedTab) return;
-    const pageOrder = isClassroomAllowed
-      ? ['home', 'classroom', 'search', 'store']
-      : ['home', 'search', 'store'];
+    const pageOrder = screens;
     const pageIndex = pageOrder.indexOf(requestedTab);
     if (pageIndex === -1) return;
     setActiveIcon(requestedTab);
     pagerRef.current?.setPage(pageIndex);
-  }, [route.params?.activeTab, isClassroomAllowed]);
+  }, [route.params?.activeTab, screens]);
   useEffect(() => {
     // Firebase Messaging is a no-op stub on web (see metro.config.js); its
     // calls return no promises, and a throw here blanked the whole app.
@@ -532,6 +541,8 @@ const HomeScreen = () => {
                     userRole={rawRole as 'student' | 'lecturer'}
                     isActive={activeIcon === 'classroom'}
                   />
+                ) : screen === 'meeting' ? (
+                  <QuickPublicMeeting returnTab="home" mode="meeting" />
                 ) : screen === 'search' ? (
                   <SearchScreen />
                 ) : (
@@ -599,6 +610,15 @@ const HomeScreen = () => {
               active={activeIcon === 'classroom'}
               showLabel={isLargeScreen}
               onPress={() => handleTabPress('classroom')}
+            />
+          )}
+          {isMeetingTabAllowed && (
+            <TabBarItem
+              icon="video-call"
+              label="Quick Meeting"
+              active={activeIcon === 'meeting'}
+              showLabel={isLargeScreen}
+              onPress={() => handleTabPress('meeting')}
             />
           )}
           <TabBarItem

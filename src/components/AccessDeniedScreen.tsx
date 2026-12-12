@@ -12,6 +12,8 @@ interface Props {
   icon?: string;
   /** Short hints shown as a checklist under the reason. */
   tips?: string[];
+  homeTab?: 'home' | 'classroom';
+  homeLabel?: string;
 }
 
 export const AccessDeniedScreen = ({
@@ -19,6 +21,8 @@ export const AccessDeniedScreen = ({
   title = 'Access denied',
   icon = 'lock-outline',
   tips,
+  homeTab = 'classroom',
+  homeLabel = 'Open my classroom',
 }: Props) => {
   const navigation = useNavigation<any>();
   const { colors } = useTheme();
@@ -74,12 +78,12 @@ export const AccessDeniedScreen = ({
           style={styles.button}
         />
         <TouchableOpacity
-          onPress={() => navigation.navigate('Home', { activeTab: 'classroom' })}
+          onPress={() => navigation.navigate('Home', { activeTab: homeTab })}
           style={styles.secondary}
           accessibilityRole="button"
         >
           <Text style={[styles.secondaryText, { color: colors.primary }]}>
-            Open my classroom
+            {homeLabel}
           </Text>
         </TouchableOpacity>
       </View>

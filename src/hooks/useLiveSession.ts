@@ -9,6 +9,7 @@ import {
   getCourseDetailsForOngoingLecture,
   getAllExceptionsForOngoingLecture,
 } from '../api/localGetApis';
+import { fetchGuestMeetingInfo } from '../api/meetingGuestApis';
 
 export interface LiveSessionJoinState {
   /** True once the server has placed this socket in the lecture room. */
@@ -18,8 +19,14 @@ export interface LiveSessionJoinState {
   error: string | null;
 }
 
-export const useLiveSession = (lectureId: string, courseId: string) => {
-  const user = useAppSelector(state => state.user);
+export const useLiveSession = (
+  lectureId: string,
+  courseId: string,
+  guestToken?: string,
+) => {
+  const accountUser = useAppSelector(state => state.user);
+  const [guestUser, setGuestUser] = useState<any | null>(null);
+  const user = guestToken ? guestUser : accountUser;
   const [lecture, setLecture] = useState<Lecture | null>(null);
   const [course, setCourse] = useState<Course | null>(null);
   const [exceptions, setExceptions] = useState<CourseException[]>([]);
@@ -33,26 +40,53 @@ export const useLiveSession = (lectureId: string, courseId: string) => {
     error: null,
   });
   // useSocketConnection owns the socket's lifecycle (creates + disconnects it).
-  const socketRef = useSocketConnection({ baseUrl, userId: user?.uid });
+  const socketRef = useSocketConnection({
+    baseUrl,
+    userId: accountUser?.uid,
+    guestToken,
+  });
 
   const fetchLiveSessionData = useCallback(async () => {
     try {
       setLoading(true);
       setLoadError(null);
-      const [lectureRes, courseRes, exceptionsRes] = await Promise.all([
+      if (guestToken) {
+        const guestResult = await fetchGuestMeetingInfo(guestToken);
+        if (guestResult.lecture.id !== lectureId) {
+          throw new Error('Guest access is for another meeting.');
+        }
+        setLecture(guestResult.lecture);
+        setCourse(null);
+        setExceptions([]);
+        setGuestUser(guestResult.guest);
+        return;
+      }
+
+      const [lectureRes, exceptionsRes] = await Promise.all([
         fetchLectureById(lectureId),
-        getCourseDetailsForOngoingLecture({ courseId }),
         getAllExceptionsForOngoingLecture({ lectureId }),
       ]);
+      const resolvedCourseId =
+        courseId || String(lectureRes.lecture?.courseId || '');
+      const courseRes = resolvedCourseId
+        ? await getCourseDetailsForOngoingLecture({
+            courseId: resolvedCourseId,
+          })
+        : null;
       setLecture(lectureRes.success ? lectureRes.lecture : null);
-      setCourse(courseRes.success && courseRes.data ? courseRes.data : null);
+      setCourse(
+        courseRes?.success && courseRes.data ? courseRes.data : null,
+      );
       setExceptions(
         exceptionsRes.success && exceptionsRes.data ? exceptionsRes.data : [],
       );
       if (!lectureRes.success) {
         setLoadError(lectureRes.message || 'Lecture not found.');
-      } else if (!courseRes.success) {
-        setLoadError(courseRes.error || 'Course not found.');
+      } else if (
+        resolvedCourseId &&
+        (!courseRes?.success || !courseRes.data)
+      ) {
+        setLoadError(courseRes?.error || 'Course not found.');
       }
     } catch (error) {
       console.error('Failed to sync live session:', error);
@@ -60,7 +94,7 @@ export const useLiveSession = (lectureId: string, courseId: string) => {
     } finally {
       setLoading(false);
     }
-  }, [lectureId, courseId]);
+  }, [lectureId, courseId, guestToken]);
 
   useEffect(() => {
     fetchLiveSessionData();
@@ -70,11 +104,11 @@ export const useLiveSession = (lectureId: string, courseId: string) => {
   // This effect runs after useSocketConnection's, so the ref is populated.
   useEffect(() => {
     setSocket(socketRef.current);
-  }, [socketRef, user?.uid]);
+  }, [socketRef, user?.uid, guestToken]);
 
   // Join (and re-join after every reconnect: the server forgets rooms on drop).
   useEffect(() => {
-    if (!socket || !user?.uid || !lectureId) return;
+    if (!socket || (!user?.uid && !guestToken) || !lectureId) return;
 
     const join = async () => {
       setIsConnected(true);
@@ -83,14 +117,18 @@ export const useLiveSession = (lectureId: string, courseId: string) => {
           'join_lecture_session',
           {
             lectureId,
-            user: {
-              uid: user.uid,
-              firstname: user.firstname,
-              lastname: user.lastname,
-              username: user.username,
-              tier: user.tier || 'free',
-              profilePic: user.profilePic || '',
-            },
+            ...(!guestToken
+              ? {
+                  user: {
+                    uid: user.uid,
+                    firstname: user.firstname,
+                    lastname: user.lastname,
+                    username: user.username,
+                    tier: user.tier || 'free',
+                    profilePic: user.profilePic || '',
+                  },
+                }
+              : {}),
           },
         );
         setJoinState({
@@ -121,6 +159,7 @@ export const useLiveSession = (lectureId: string, courseId: string) => {
     };
   }, [
     socket,
+    guestToken,
     lectureId,
     user?.uid,
     user?.firstname,
@@ -132,6 +171,8 @@ export const useLiveSession = (lectureId: string, courseId: string) => {
 
   return {
     user,
+    guestToken,
+    isGuest: !!guestToken,
     course,
     lecture,
     exceptions,

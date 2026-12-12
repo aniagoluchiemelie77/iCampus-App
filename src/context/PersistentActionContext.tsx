@@ -346,7 +346,9 @@ export const PersistentActionProvider = ({
     if (current.kind === 'join-class' && current.lecture) {
       navigate('LiveClassSessions', {
         lectureId: current.lecture.id,
-        courseId: current.lecture.courseId,
+        ...(current.lecture.courseId
+          ? { courseId: current.lecture.courseId }
+          : {}),
       });
     } else if (current.kind === 'mark-attendance' && current.lecture) {
       if (user.usertype === 'lecturer') {

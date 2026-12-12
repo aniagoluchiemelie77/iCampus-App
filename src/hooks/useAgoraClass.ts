@@ -13,6 +13,7 @@ import {
   StreamFallbackOptions,
 } from 'react-native-agora';
 import { fetchAgoraToken } from '../api/localGetApis';
+import { fetchGuestAgoraToken } from '../api/meetingGuestApis';
 
 export type AgoraClassStatus =
   'idle' | 'connecting' | 'joined' | 'reconnecting' | 'failed';
@@ -32,6 +33,7 @@ export const useAgoraClass = ({
   lectureId,
   role,
   enabled,
+  guestToken,
   onMicAudio,
   micAudioActive = false,
 }: {
@@ -40,6 +42,7 @@ export const useAgoraClass = ({
   lectureId: string;
   role: 'host' | 'audience';
   enabled: boolean;
+  guestToken?: string;
   /**
    * 16 kHz mono 16-bit PCM from the microphone Agora is already capturing
    * (for live transcription). A second recorder on the same mic would fight
@@ -115,8 +118,17 @@ export const useAgoraClass = ({
       },
       // Tokens last a few hours; renew before they lapse mid-class.
       onTokenPrivilegeWillExpire: async () => {
-        const res = await fetchAgoraToken(lectureId);
-        if (res.success) engineRef.current?.renewToken(res.data.token);
+        try {
+          const res = guestToken
+            ? {
+                success: true as const,
+                data: await fetchGuestAgoraToken(lectureId, guestToken),
+              }
+            : await fetchAgoraToken(lectureId);
+          if (res.success) engineRef.current?.renewToken(res.data.token);
+        } catch (error) {
+          console.error('Could not renew the Agora access token:', error);
+        }
       },
       onError: (code, msg) => console.warn('[AGORA]', code, msg),
     };
@@ -142,7 +154,12 @@ export const useAgoraClass = ({
               );
           }
         }
-        const res = await fetchAgoraToken(lectureId);
+        const res = guestToken
+          ? {
+              success: true as const,
+              data: await fetchGuestAgoraToken(lectureId, guestToken),
+            }
+          : await fetchAgoraToken(lectureId);
         if (!res.success) throw new Error(res.message);
         if (cancelled) return;
         const { appId, token, channel, uid, hostAgoraUid } = res.data;
@@ -211,7 +228,7 @@ export const useAgoraClass = ({
       setIsScreenSharing(false);
       setRemoteCount(0);
     };
-  }, [enabled, lectureId, role, attempt]);
+  }, [enabled, lectureId, role, attempt, guestToken]);
 
   // Tap the captured mic audio for transcription while it's wanted.
   useEffect(() => {
@@ -298,6 +315,16 @@ export const useAgoraClass = ({
   const setSpeaking = useCallback(async (speaking: boolean) => {
     const engine = engineRef.current;
     if (!engine) return false;
+    if (speaking && guestToken) {
+      try {
+        const guestTokenResult = await fetchGuestAgoraToken(lectureId, guestToken);
+        if (!guestTokenResult.canPublishAudio) return false;
+        engine.renewToken(guestTokenResult.token);
+      } catch (error) {
+        console.error('Could not renew approved guest microphone access:', error);
+        return false;
+      }
+    }
     if (speaking && Platform.OS === 'android') {
       const granted = await PermissionsAndroid.request(
         PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,

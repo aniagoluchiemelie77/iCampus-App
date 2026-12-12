@@ -2738,6 +2738,7 @@ export const createPublicMeeting = async (
     date: string;
     startTime: string;
     endTime: string;
+    allowExternalGuests?: boolean;
   },
   maxRetries = 3,
 ): Promise<{ success: boolean; meeting?: any; error?: string }> => {

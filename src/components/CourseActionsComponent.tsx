@@ -41,6 +41,7 @@ import {
   Question,
   CreateLecturePayload,
   CreateTestPayload,
+  User,
 } from '../types/firebase';
 import { useNavigation } from '@react-navigation/native';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -246,6 +247,18 @@ const normalizeAssignment = (
   ...assignment,
   id: assignment.id || assignment.assignmentId || assignment._id || '',
 });
+const isCurrentUserAuthor = (
+  authorId: string | undefined,
+  authorName: string | undefined,
+  user: Partial<User>,
+) => {
+  if (!user.uid) return false;
+  if (authorId) return authorId === user.uid;
+  const currentUserName =
+    [user.firstname, user.lastname].filter(Boolean).join(' ').trim() ||
+    user.username;
+  return !!currentUserName && authorName?.trim() === currentUserName;
+};
 
 export const CourseSearchBar: React.FC<SearchBarProps> = ({
   shouldShowSearch,
@@ -1777,6 +1790,7 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
         ),
         uploadedAt: res.uploadedAt ?? res.createdAt,
         uploadedBy: res.uploadedBy ?? course.instructorName,
+        uploadedById: res.uploadedById,
       } as CourseResource;
     })
     .filter(r => !!r.resourceUrl);
@@ -1994,6 +2008,11 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
               : `${item.resourceTitle}.${urlFileName.includes('.') ? urlFileName.split('.').pop() : mimeExtension}`;
           const formattedSize = formatBytes(item.resourceSize as number);
           const expanded = expandedResourceId === item.resourceId;
+          const uploadedByYou = isCurrentUserAuthor(
+            item.uploadedById,
+            item.uploadedBy,
+            currentUser || {},
+          );
 
           return (
             <View
@@ -2068,16 +2087,18 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
                       { color: colors.textDarker },
                     ]}
                   >
-                    Uploaded by
+                    {uploadedByYou ? 'Uploaded by you' : 'Uploaded by'}
                   </Text>
-                  <Text
-                    style={[
-                      CourseActionStyles.detailValue,
-                      { color: colors.text },
-                    ]}
-                  >
-                    {item.uploadedBy || course.instructorName || 'Your lecturer'}
-                  </Text>
+                  {!uploadedByYou && (
+                    <Text
+                      style={[
+                        CourseActionStyles.detailValue,
+                        { color: colors.text },
+                      ]}
+                    >
+                      {item.uploadedBy || course.instructorName || 'Your lecturer'}
+                    </Text>
+                  )}
                   <Text
                     style={[
                       CourseActionStyles.detailLabel,
@@ -2430,6 +2451,11 @@ export const RenderAssignments = ({
           const assignmentKey =
             assignmentId || `assignment-${item.title}-${item.dueDate}`;
           const expanded = expandedAssignmentId === assignmentKey;
+          const postedByYou = isCurrentUserAuthor(
+            item.uploadedById,
+            item.uploadedBy,
+            user || {},
+          );
           const attachments =
             item.attachments?.length
               ? item.attachments
@@ -2509,16 +2535,18 @@ export const RenderAssignments = ({
                       { color: colors.textDarker },
                     ]}
                   >
-                    Posted by
+                    {postedByYou ? 'Posted by you' : 'Posted by'}
                   </Text>
-                  <Text
-                    style={[
-                      CourseActionStyles.detailValue,
-                      { color: colors.text },
-                    ]}
-                  >
-                    {item.uploadedBy || course.instructorName || 'Your lecturer'}
-                  </Text>
+                  {!postedByYou && (
+                    <Text
+                      style={[
+                        CourseActionStyles.detailValue,
+                        { color: colors.text },
+                      ]}
+                    >
+                      {item.uploadedBy || course.instructorName || 'Your lecturer'}
+                    </Text>
+                  )}
                   {!!item.submissionInfo && (
                     <>
                       <Text
@@ -3742,7 +3770,13 @@ const lectureFormUi = StyleSheet.create({
   secondaryBtnText: { fontSize: 14, fontWeight: '700' },
 });
 
-export const QuickPublicMeeting = () => {
+export const QuickPublicMeeting = ({
+  returnTab = 'classroom',
+  mode = 'class',
+}: {
+  returnTab?: 'home' | 'classroom';
+  mode?: 'class' | 'meeting';
+}) => {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<any>();
@@ -3753,6 +3787,7 @@ export const QuickPublicMeeting = () => {
     startTime: '08:00',
     endTime: '10:00',
     date: todayString(),
+    allowExternalGuests: false,
   });
   const { pickerMode, showPicker, hidePicker, formatTime } =
     useDateTimePicker();
@@ -3762,6 +3797,7 @@ export const QuickPublicMeeting = () => {
     startMinutes !== null && endMinutes !== null
       ? endMinutes - startMinutes
       : 0;
+  const meetingNoun = mode === 'meeting' ? 'meeting' : 'class';
 
   const handleSave = async () => {
     if (!form.topicName.trim()) {
@@ -3815,12 +3851,15 @@ export const QuickPublicMeeting = () => {
   };
   const finish = () => {
     setSuccessData(null);
-    navigation.navigate('Home', { activeTab: 'classroom' });
+    navigation.navigate('Home', { activeTab: returnTab });
   };
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
-      <PageHeader title="Quick Online Class" />
+      <PageHeader
+        title={`Quick Online ${mode === 'meeting' ? 'Meeting' : 'Class'}`}
+        showBackButton={mode !== 'meeting'}
+      />
       <ScrollView
         contentContainerStyle={lectureFormUi.scroll}
         keyboardShouldPersistTaps="handled"
@@ -3844,14 +3883,46 @@ export const QuickPublicMeeting = () => {
               <Text
                 style={[lectureFormUi.heroTitle, { color: colors.textDarker }]}
               >
-                Host a public class
+                Host a public {meetingNoun}
               </Text>
               <Text style={[lectureFormUi.heroText, { color: colors.text }]}>
-                Not tied to a course. Anyone with the link can join, so share it
-                with exactly who you want.
+                Not tied to a course.{' '}
+                {form.allowExternalGuests
+                  ? 'Guests can request access from the link; you decide who gets admitted.'
+                  : 'Only signed-in iCampus users with the link can join.'}
               </Text>
             </View>
           </View>
+        </FormCard>
+
+        <FormCard title="External guests" icon="people">
+          <TouchableOpacity
+            onPress={() =>
+              setForm(prev => ({
+                ...prev,
+                allowExternalGuests: !prev.allowExternalGuests,
+              }))
+            }
+            accessibilityRole="switch"
+            accessibilityState={{ checked: form.allowExternalGuests }}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+          >
+            <MaterialIcons
+              name={form.allowExternalGuests ? 'toggle-on' : 'toggle-off'}
+              size={38}
+              color={form.allowExternalGuests ? colors.primary : colors.text}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.textDarker, fontWeight: '700' }}>
+                Allow guests without iCampus accounts
+              </Text>
+              <Text style={{ color: colors.text, fontSize: 13, marginTop: 4 }}>
+                {form.allowExternalGuests
+                  ? 'On. Guests wait for your approval and can use audio and chat, but not video.'
+                  : 'Off. Guests cannot use the invite link; account sign-in is required.'}
+              </Text>
+            </View>
+          </TouchableOpacity>
         </FormCard>
 
         <FormCard title="Topic" icon="title">
@@ -3923,7 +3994,11 @@ export const QuickPublicMeeting = () => {
         ]}
       >
         <CustomButton
-          title={saving ? 'Scheduling...' : 'Schedule Class'}
+          title={
+            saving
+              ? 'Scheduling...'
+              : `Schedule ${mode === 'meeting' ? 'Meeting' : 'Class'}`
+          }
           onPress={handleSave}
           isLoading={saving}
           disabled={saving}
@@ -3955,7 +4030,7 @@ export const QuickPublicMeeting = () => {
             <Text
               style={[lectureFormUi.successTitle, { color: colors.textDarker }]}
             >
-              Class scheduled
+              {mode === 'meeting' ? 'Meeting scheduled' : 'Class scheduled'}
             </Text>
             <Text style={[lectureFormUi.successText, { color: colors.text }]}>
               {form.topicName.trim()} · {prettyDate(form.date)},{' '}
@@ -4017,9 +4092,9 @@ export const QuickPublicMeeting = () => {
                 onPress={async () => {
                   try {
                     await Share.share({
-                      message: `Join my class "${form.topicName.trim()}": ${successData?.link}`,
+                      message: `Join my ${meetingNoun} "${form.topicName.trim()}": ${successData?.link}`,
                       url: successData?.link,
-                      title: 'Class Link',
+                      title: `${mode === 'meeting' ? 'Meeting' : 'Class'} Link`,
                     });
                   } catch (error) {
                     console.error('Error sharing:', error);

@@ -45,6 +45,8 @@ interface StudentLiveSessionProps {
   joined: boolean;
   /** Shown as the floating mini player while the student is elsewhere. */
   minimized?: boolean;
+  guestUser?: any;
+  guestToken?: string;
 }
 
 type StreamState = 'waiting' | 'connecting' | 'connected' | 'reconnecting';
@@ -57,9 +59,13 @@ export const StudentLiveClassSession = ({
   lecturerLiveData,
   joined,
   minimized = false,
+  guestUser,
+  guestToken,
 }: StudentLiveSessionProps) => {
   const { colors } = useTheme();
-  const user = useAppSelector(state => state.user) || {};
+  const accountUser = useAppSelector(state => state.user);
+  const user = guestUser || accountUser || {};
+  const isGuest = !!guestToken;
   const navigation = useNavigation<any>();
   const { minimize, expand, endLiveClass } = useLiveClass();
   const { height: screenHeight } = useWindowDimensions();
@@ -115,7 +121,7 @@ export const StudentLiveClassSession = ({
     lectureId: lecture.id,
     isHost: false,
     currentUserFirstName: user.firstname || 'Student',
-    isMicActive: micLive,
+    isMicActive: micLive && !isGuest,
     onTranscriptChunk: (label, text) => {
       appendTranscriptionText(label, text);
       socket?.emit('share_transcription_chunk', {
@@ -131,8 +137,9 @@ export const StudentLiveClassSession = ({
     lectureId: lecture.id,
     role: 'audience',
     enabled: true,
+    guestToken,
     onMicAudio: sendAudioChunkToDeepgram,
-    micAudioActive: micLive,
+    micAudioActive: micLive && !isGuest,
   });
   const streamState: StreamState =
     agora.status === 'reconnecting'
@@ -177,7 +184,9 @@ export const StudentLiveClassSession = ({
           Toast.show({
             type: 'success',
             text1: 'The floor is yours',
-            text2: 'Your speech is being transcribed for the class.',
+            text2: isGuest
+              ? 'Your microphone is on.'
+              : 'Your speech is being transcribed for the class.',
           });
         }
       },
@@ -197,12 +206,17 @@ export const StudentLiveClassSession = ({
       update_attendee_list: (list: User[]) => setCurrentAttendees(list),
       share_transcription_chunk: (data: { speakerLabel: string; text: string }) =>
         appendTranscriptionText(data.speakerLabel, data.text),
+      guest_removed: () => {
+        Toast.show({ type: 'info', text1: 'The host removed you from this meeting.' });
+        endLiveClass();
+        navigation.navigate('Login');
+      },
     };
     Object.entries(handlers).forEach(([evt, fn]) => socket.on(evt, fn));
     return () => {
       Object.entries(handlers).forEach(([evt, fn]) => socket.off(evt, fn));
     };
-  }, [socket, user.uid, appendTranscriptionText]);
+  }, [socket, user.uid, isGuest, appendTranscriptionText, endLiveClass, navigation]);
 
   useEffect(() => {
     const timer = setInterval(() => setElapsedTime(formatElapsed(startedAtRef.current)), 1000);
@@ -258,7 +272,13 @@ export const StudentLiveClassSession = ({
     setIsLocalMuted(true);
     setLeaveModalVisible(false);
     endLiveClass();
-    if (!minimized) navigation.navigate('Home', { activeTab: 'classroom' });
+    if (!minimized && isGuest) {
+      navigation.navigate('Login');
+    } else if (!minimized) {
+      navigation.navigate('Home', {
+        activeTab: lecture.courseId ? 'classroom' : 'home',
+      });
+    }
   };
 
   // Desktop: class chat and who's in class sit in the right rail.
@@ -285,7 +305,8 @@ export const StudentLiveClassSession = ({
   }, [chatInRail, messages.length]);
 
   // ---- Render ----------------------------------------------------------------
-  const hostName = lecturerLiveData?.displayName || 'Lecturer';
+  const hostName =
+    lecturerLiveData?.displayName || (lecture.courseId ? 'Lecturer' : 'Meeting host');
   // The class is the focus: roughly square on phones, capped at half the
   // screen so the controls stay visible.
   const stageHeight = Math.round(
@@ -513,15 +534,17 @@ export const StudentLiveClassSession = ({
           </View>
         )}
 
-        <View style={[S.card, { backgroundColor: colors.backgroundSecondary }]}>
-          <View style={[S.cardLabelRow, { marginBottom: 8 }]}>
-            <MaterialIcons name="auto-awesome" size={16} color={colors.primary} />
-            <Text style={[S.cardLabel, { color: colors.primary }]}>LIVE TRANSCRIPTION</Text>
+        {!isGuest && (
+          <View style={[S.card, { backgroundColor: colors.backgroundSecondary }]}>
+            <View style={[S.cardLabelRow, { marginBottom: 8 }]}>
+              <MaterialIcons name="auto-awesome" size={16} color={colors.primary} />
+              <Text style={[S.cardLabel, { color: colors.primary }]}>LIVE TRANSCRIPTION</Text>
+            </View>
+            <Text style={[S.transcriptionText, { color: colors.text }]}>
+              {transcription || 'Captions will appear here when the lecturer speaks.'}
+            </Text>
           </View>
-          <Text style={[S.transcriptionText, { color: colors.text }]}>
-            {transcription || 'Captions will appear here when the lecturer speaks.'}
-          </Text>
-        </View>
+        )}
       </ScrollView>
 
       <ChatModal

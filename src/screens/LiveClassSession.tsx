@@ -5,7 +5,14 @@ import React, {
   useCallback,
   useRef,
 } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  ActivityIndicator,
+  TextInput,
+  TouchableOpacity,
+} from 'react-native';
 import { useLiveSession } from '../hooks/useLiveSession';
 import { LecturerLiveClassSession } from '../components/LecturerLiveClassSession';
 import { StudentLiveClassSession } from '../components/StudentLiveClassSession';
@@ -19,6 +26,10 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { CustomButton } from '../assets/components/AppUIComponents';
 import { useLiveClass } from '../context/LiveClassContext';
 import { LiveMiniPlayerCard } from '../components/liveClassComponents';
+import {
+  fetchMeetingGuestRequestStatus,
+  requestMeetingGuestAccess,
+} from '../api/meetingGuestApis';
 
 // Students count as present after this long in the class (or at the end).
 const ATTENDANCE_AFTER_MS = 10 * 60 * 1000;
@@ -51,6 +62,7 @@ export const LiveClassSessions = ({ route }: any) => {
   const { colors } = useTheme();
   const { startLiveClass, setExpanded } = useLiveClass();
   const lectureId: string = route.params?.lectureId;
+  const guestInviteToken: string | undefined = route.params?.guestInviteToken;
   // Some entry points (ongoing-lecture modal, /lectures/ongoing) pass the
   // populated course object here; the loaders need the id string.
   const rawCourseId = route.params?.courseId;
@@ -61,21 +73,156 @@ export const LiveClassSessions = ({ route }: any) => {
 
   useFocusEffect(
     useCallback(() => {
+      if (guestInviteToken) return () => setExpanded(false);
       if (lectureId) startLiveClass({ lectureId, courseId });
       return () => setExpanded(false);
-    }, [lectureId, courseId, startLiveClass, setExpanded]),
+    }, [lectureId, courseId, guestInviteToken, startLiveClass, setExpanded]),
   );
 
+  if (guestInviteToken && lectureId) {
+    return (
+      <GuestMeetingLobby
+        lectureId={lectureId}
+        inviteToken={guestInviteToken}
+      />
+    );
+  }
   return <View style={[styles.container, { backgroundColor: colors.background }]} />;
+};
+
+const GuestMeetingLobby = ({
+  lectureId,
+  inviteToken,
+}: {
+  lectureId: string;
+  inviteToken: string;
+}) => {
+  const { colors } = useTheme();
+  const { startLiveClass } = useLiveClass();
+  const [displayName, setDisplayName] = useState('');
+  const [requestToken, setRequestToken] = useState('');
+  const [status, setStatus] = useState<'idle' | 'requesting' | 'waiting' | 'joining' | 'denied' | 'error'>('idle');
+  const [error, setError] = useState('');
+  const checkingRef = useRef(false);
+
+  const requestAccess = async () => {
+    if (!displayName.trim() || status === 'requesting') return;
+    setStatus('requesting');
+    setError('');
+    try {
+      const result = await requestMeetingGuestAccess({
+        lectureId,
+        inviteToken,
+        displayName: displayName.trim(),
+      });
+      setRequestToken(result.requestToken);
+      setStatus('waiting');
+    } catch (requestError: any) {
+      setStatus('error');
+      setError(requestError?.message || 'Could not request access.');
+    }
+  };
+
+  useEffect(() => {
+    if (!requestToken || status !== 'waiting') return;
+    let active = true;
+    const checkStatus = async () => {
+      if (checkingRef.current) return;
+      checkingRef.current = true;
+      try {
+        const result = await fetchMeetingGuestRequestStatus(requestToken);
+        if (!active) return;
+        if (result.status === 'approved' && result.sessionToken) {
+          setStatus('joining');
+          startLiveClass({
+            lectureId,
+            courseId: '',
+            guestToken: result.sessionToken,
+          });
+        } else if (result.status === 'denied' || result.status === 'removed') {
+          setStatus('denied');
+        }
+      } catch (pollError: any) {
+        if (active) {
+          setStatus('error');
+          setError(pollError?.message || 'Could not check the approval status.');
+        }
+      } finally {
+        checkingRef.current = false;
+      }
+    };
+    checkStatus();
+    const timer = setInterval(checkStatus, 5000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [requestToken, status, lectureId, startLiveClass]);
+
+  return (
+    <View style={[styles.container, styles.guestLobby, { backgroundColor: colors.background }]}>
+      <View style={[styles.guestCard, { backgroundColor: colors.backgroundSecondary }]}>
+        <MaterialIcons name="video-call" size={42} color={colors.primary} />
+        <Text style={[styles.guestTitle, { color: colors.textDarker }]}>
+          Join this meeting
+        </Text>
+        <Text style={[styles.loadingText, { color: colors.text }]}>
+          You can join without an iCampus account. The host must approve your request.
+        </Text>
+        {status === 'idle' || status === 'requesting' || status === 'error' ? (
+          <>
+            <TextInput
+              value={displayName}
+              onChangeText={setDisplayName}
+              placeholder="Your name"
+              placeholderTextColor={colors.text + '99'}
+              maxLength={60}
+              autoCapitalize="words"
+              style={[
+                styles.guestNameInput,
+                { color: colors.textDarker, borderColor: colors.border, backgroundColor: colors.background },
+              ]}
+            />
+            {error ? <Text style={styles.guestError}>{error}</Text> : null}
+            <TouchableOpacity
+              disabled={!displayName.trim() || status === 'requesting'}
+              onPress={requestAccess}
+              style={[
+                styles.guestJoinButton,
+                { backgroundColor: colors.primary },
+                (!displayName.trim() || status === 'requesting') && { opacity: 0.6 },
+              ]}
+            >
+              {status === 'requesting' ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.guestJoinButtonText}>Request to join</Text>
+              )}
+            </TouchableOpacity>
+          </>
+        ) : (
+          <Text style={[styles.guestStatus, { color: colors.primary }]}>
+            {status === 'waiting'
+              ? 'Waiting for the host to approve your request…'
+              : status === 'denied'
+                ? 'The host declined this request.'
+                : 'Approved. Connecting to the meeting…'}
+          </Text>
+        )}
+      </View>
+    </View>
+  );
 };
 
 export const LiveClassSessionHost = ({
   lectureId,
   courseId,
+  guestToken,
   minimized,
 }: {
   lectureId: string;
   courseId: string;
+  guestToken?: string;
   minimized: boolean;
 }) => {
   const { colors } = useTheme();
@@ -95,7 +242,8 @@ export const LiveClassSessionHost = ({
     isConnected,
     joinState,
     fetchLiveSessionData,
-  } = useLiveSession(lectureId, courseId);
+    isGuest,
+  } = useLiveSession(lectureId, courseId, guestToken);
 
   const isLecturer = useMemo(() => {
     if (!user?.uid) return false;
@@ -122,13 +270,18 @@ export const LiveClassSessionHost = ({
     return course.studentsEnrolled.includes(user.uid);
   }, [course?.studentsEnrolled, user?.uid]);
   const canJoin = useMemo(() => {
-    if (!course || !lecture || !user?.uid) return false;
+    if (!lecture || !user?.uid) return false;
+    const isOpenMeeting =
+      !lecture.courseId && lecture.allowExternalGuests !== true;
     return (
-      (isHost || isEnrolled || isLecturer) &&
+      (isGuest ||
+        isHost ||
+        isOpenMeeting ||
+        (!!course && (isEnrolled || isLecturer))) &&
       lecture.status !== 'cancelled' &&
       lecture.status !== 'completed'
     );
-  }, [isHost, isEnrolled, isLecturer, lecture, course, user?.uid]);
+  }, [isHost, isEnrolled, isLecturer, lecture, course, user?.uid, isGuest]);
 
   const hostData = useMemo(() => {
     const activeHostUser = isHost ? user : lecturerUser;
@@ -143,7 +296,7 @@ export const LiveClassSessionHost = ({
           .join(' ')
           .trim() ||
         activeHostUser.username ||
-        'Lecturer',
+        (lecture?.courseId ? 'Lecturer' : 'Meeting host'),
       profilePic: activeHostUser?.profilePic || [],
       isMuted: lecture?.isLecturerMuted ?? false,
       isCameraOn: lecture?.isLecturerCameraOn ?? false,
@@ -219,7 +372,15 @@ export const LiveClassSessionHost = ({
         });
         endLiveClass();
         // From the mini player, leave the student wherever they are.
-        if (!minimized) navigation.navigate('Home', { activeTab: 'classroom' });
+        if (!minimized) {
+          if (isGuest) {
+            navigation.navigate('Login');
+          } else {
+            navigation.navigate('Home', {
+              activeTab: lecture?.courseId ? 'classroom' : 'home',
+            });
+          }
+        }
       }
     };
     const handleServerError = (data: { action: string; message: string }) => {
@@ -233,7 +394,7 @@ export const LiveClassSessionHost = ({
       socket.off('lecture_ended_by_host', handleLectureEnded);
       socket.off('error_response', handleServerError);
     };
-  }, [socket, lecture?.id, lecture?.topicName, isSchoolCourse, saveAttendance, navigation, endLiveClass, minimized]);
+  }, [socket, lecture?.id, lecture?.topicName, isSchoolCourse, saveAttendance, navigation, endLiveClass, minimized, isGuest]);
   useEffect(() => {
     const fetchHostData = async () => {
       const targetId = lecture?.hostId;
@@ -257,7 +418,13 @@ export const LiveClassSessionHost = ({
 
   // Backing out of an error / access-denied screen closes the class: there
   // is nothing to keep running.
-  const cannotEnter = !loading && (!!loadError || !lecture || !course || !user || !canJoin);
+  const cannotEnter =
+    !loading &&
+    (!!loadError ||
+      !lecture ||
+      (!!lecture.courseId && !course) ||
+      !user ||
+      !canJoin);
   useEffect(() => {
     if (minimized && cannotEnter) endLiveClass();
   }, [minimized, cannotEnter, endLiveClass]);
@@ -279,7 +446,7 @@ export const LiveClassSessionHost = ({
   if (loading) {
     return <LoadingScreen />;
   }
-  if (loadError || !lecture || !course || !user) {
+  if (loadError || !lecture || (!!lecture.courseId && !course) || !user) {
     return (
       <View
         style={[styles.centered, { backgroundColor: colors.background }]}
@@ -308,23 +475,43 @@ export const LiveClassSessionHost = ({
     );
   }
   if (!canJoin) {
+    const isOpenMeeting = !lecture.courseId;
+    const requiresGuestApproval =
+      isOpenMeeting && lecture.allowExternalGuests === true;
     return (
       <AccessDeniedScreen
+        homeTab={isOpenMeeting ? 'home' : 'classroom'}
+        homeLabel={isOpenMeeting ? 'Open Home' : 'Open my classroom'}
         {...(lecture.status === 'completed'
           ? {
-              title: 'This class has ended',
+              title: isOpenMeeting
+                ? 'This meeting has ended'
+                : 'This class has ended',
               icon: 'event-busy',
-              reason:
-                'This live session is over. Check the course page for any materials your lecturer shared.',
+              reason: isOpenMeeting
+                ? 'This meeting is over. Ask the host for another meeting link.'
+                : 'This live session is over. Check the course page for any materials your lecturer shared.',
             }
           : {
-              title: "You can't join this class",
-              reason: 'This live session is only open to its course.',
-              tips: [
-                'Make sure you are enrolled in this course',
-                'Hosts must be listed on the session',
-                'Signed in with the right account?',
-              ],
+              title: requiresGuestApproval
+                ? 'Host approval required'
+                : isOpenMeeting
+                ? "You can't join this meeting"
+                : "You can't join this class",
+              reason: requiresGuestApproval
+                ? 'The host enabled guest access with approval. Use the guest invitation link and wait for the host to admit you.'
+                : isOpenMeeting
+                ? 'Only signed-in users can join an open meeting.'
+                : 'This live session is only open to its course.',
+              tips: requiresGuestApproval
+                ? ['Ask the host for the guest invitation link', 'Wait for host approval']
+                : isOpenMeeting
+                ? ['Make sure you are signed in', 'Check that the meeting has not ended']
+                : [
+                    'Make sure you are enrolled in this course',
+                    'Hosts must be listed on the session',
+                    'Signed in with the right account?',
+                  ],
             })}
       />
     );
@@ -360,6 +547,8 @@ export const LiveClassSessionHost = ({
           socket={socket}
           joined={joinState.joined}
           minimized={minimized}
+          guestUser={isGuest ? user : undefined}
+          guestToken={guestToken}
         />
       )}
     </View>
@@ -413,4 +602,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  guestLobby: { alignItems: 'center', justifyContent: 'center', padding: 20 },
+  guestCard: { width: '100%', maxWidth: 460, padding: 24, borderRadius: 20, alignItems: 'center' },
+  guestTitle: { fontSize: 22, fontWeight: '800', marginTop: 12, marginBottom: 8 },
+  guestNameInput: { width: '100%', borderWidth: 1, borderRadius: 12, padding: 14, marginTop: 20 },
+  guestError: { color: '#E53935', marginTop: 10, textAlign: 'center' },
+  guestJoinButton: { width: '100%', minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginTop: 16 },
+  guestJoinButtonText: { color: '#fff', fontWeight: '800' },
+  guestStatus: { fontWeight: '700', marginTop: 20, textAlign: 'center' },
 });

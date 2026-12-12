@@ -297,6 +297,14 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
   );
   const handleRequestException = useCallback(
     async (lecture: Lecture) => {
+      if (!lecture.courseId) {
+        Toast.show({
+          type: 'error',
+          text1: 'Course details unavailable',
+          text2: 'This meeting is not linked to a course.',
+        });
+        return;
+      }
       let exceptionCourse = course;
       if (!exceptionCourse || exceptionCourse.courseId !== lecture.courseId) {
         try {

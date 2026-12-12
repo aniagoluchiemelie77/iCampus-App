@@ -48,6 +48,7 @@ const linking = {
         parse: {
           lectureId: (lectureId: string) => lectureId,
           courseId: (courseId: string) => courseId,
+          guestInviteToken: (token: string) => token,
         },
       },
     },
@@ -246,8 +247,14 @@ export type RootStackParamList = {
   PersonaVerify: undefined;
   CreateProduct: { product?: Product };
   PayoutSuccess: { amount: number; transactionId: string };
-  Home: { activeTab?: 'home' | 'classroom' | 'search' | 'store' | 'ranking' };
-  LiveClassSessions: { lectureId?: string; courseId?: string };
+  Home: {
+    activeTab?: 'home' | 'classroom' | 'meeting' | 'search' | 'store' | 'ranking';
+  };
+  LiveClassSessions: {
+    lectureId?: string;
+    courseId?: string;
+    guestInviteToken?: string;
+  };
   ForgotPasswordScreen: undefined;
   ChangePasswordScreen: {
     email?: string;

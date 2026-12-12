@@ -12,6 +12,7 @@ export const SocketContext = createContext<SocketContextType | null>(null);
 interface UseSocketConnectionProps {
   baseUrl: string;
   userId?: string | number | null;
+  guestToken?: string | null;
 }
 
 // The server rejects handshakes without a valid access token; after an
@@ -19,17 +20,25 @@ interface UseSocketConnectionProps {
 // mount so a revoked session doesn't loop.
 const MAX_AUTH_RETRIES = 1;
 
-export const useSocketConnection = ({ baseUrl, userId }: UseSocketConnectionProps) => {
+export const useSocketConnection = ({
+  baseUrl,
+  userId,
+  guestToken,
+}: UseSocketConnectionProps) => {
   const socketRef = useRef<Socket | null>(null);
 
   useEffect(() => {
-    if (!baseUrl || !userId) return;
+    if (!baseUrl || (!userId && !guestToken)) return;
 
     let authRetries = 0;
     const socket = io(baseUrl, {
       transports: ['websocket'],
       // Called on every (re)connect, so a refreshed token is picked up.
       auth: cb => {
+        if (guestToken) {
+          cb({ guestToken });
+          return;
+        }
         AsyncStorage.getItem('accessToken')
           .then(token => cb({ token }))
           .catch(() => cb({}));
@@ -40,6 +49,7 @@ export const useSocketConnection = ({ baseUrl, userId }: UseSocketConnectionProp
       authRetries = 0;
     });
     socket.on('connect_error', async error => {
+      if (guestToken) return;
       if (error?.message !== 'unauthorized' || authRetries >= MAX_AUTH_RETRIES) return;
       authRetries += 1;
       try {
@@ -55,7 +65,7 @@ export const useSocketConnection = ({ baseUrl, userId }: UseSocketConnectionProp
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [baseUrl, userId]);
+  }, [baseUrl, userId, guestToken]);
 
   return socketRef;
 };

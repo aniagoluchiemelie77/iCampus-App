@@ -25,6 +25,11 @@ import {
   LiveControlButton,
   LiveMiniPlayerCard,
 } from './liveClassComponents';
+import {
+  decideMeetingGuestRequest,
+  fetchMeetingGuestRequests,
+  removeMeetingGuest,
+} from '../api/meetingGuestApis';
 
 interface LecturerLiveSessionProps {
   lecture: Lecture;
@@ -69,10 +74,62 @@ export const LecturerLiveClassSession = ({
   const [inputText, setInputText] = useState('');
   const [attendeeModalVisible, setAttendeeModalVisible] = useState(false);
   const [elapsedTime, setElapsedTime] = useState('0:00');
+  const [guestRequests, setGuestRequests] = useState<
+    Array<{
+      requestId: string;
+      guestId: string;
+      displayName: string;
+      status: 'waiting' | 'approved';
+    }>
+  >([]);
+  const [guestRequestError, setGuestRequestError] = useState('');
+  const [guestActionId, setGuestActionId] = useState<string | null>(null);
 
   attendeesRef.current = currentAttendees;
   chatVisibleRef.current = chatVisible;
   const students = currentAttendees.filter(a => a.uid !== user?.uid);
+  const hasExternalGuests = lecture.allowExternalGuests === true;
+
+  const refreshGuestRequests = useCallback(async () => {
+    try {
+      const result = await fetchMeetingGuestRequests(lecture.id);
+      setGuestRequests(result.requests);
+      setGuestRequestError('');
+    } catch (error: any) {
+      setGuestRequestError(error?.message || 'Could not load guest requests.');
+      console.error('Failed to refresh meeting guest requests:', error);
+    }
+  }, [lecture.id]);
+
+  useEffect(() => {
+    if (!hasExternalGuests || !joined) return;
+    refreshGuestRequests();
+    const timer = setInterval(refreshGuestRequests, 5000);
+    return () => clearInterval(timer);
+  }, [hasExternalGuests, joined, refreshGuestRequests]);
+
+  const manageGuest = async (
+    requestId: string,
+    action: 'admit' | 'deny' | 'remove',
+  ) => {
+    setGuestActionId(requestId);
+    try {
+      if (action === 'remove') {
+        await removeMeetingGuest(lecture.id, requestId);
+      } else {
+        await decideMeetingGuestRequest(lecture.id, requestId, action);
+      }
+      await refreshGuestRequests();
+    } catch (error: any) {
+      Toast.show({
+        type: 'error',
+        text1: 'Could not update guest access',
+        text2: error?.message || 'Please try again.',
+      });
+    } finally {
+      setGuestActionId(null);
+    }
+  };
 
   const appendTranscriptionText = useCallback((label: string, text: string) => {
     setTranscription(prev => {
@@ -229,7 +286,11 @@ export const LecturerLiveClassSession = ({
       if (!ack?.ok) throw new Error(ack?.message);
       setEndModalVisible(false);
       endLiveClass();
-      if (!minimized) navigation.navigate('Home', { activeTab: 'classroom' });
+      if (!minimized) {
+        navigation.navigate('Home', {
+          activeTab: lecture.courseId ? 'classroom' : 'home',
+        });
+      }
     } catch (err: any) {
       Toast.show({
         type: 'error',
@@ -494,12 +555,70 @@ export const LecturerLiveClassSession = ({
           </View>
         )}
 
+        {hasExternalGuests && (
+          <View style={[S.card, { backgroundColor: colors.backgroundSecondary }]}>
+            <View style={S.cardLabelRow}>
+              <MaterialIcons name="meeting-room" size={17} color={colors.primary} />
+              <Text style={[S.cardTitle, { color: colors.textDarker }]}>
+                Guest waiting room
+              </Text>
+            </View>
+            {guestRequestError ? (
+              <Text style={[S.subtleText, { color: LIVE_RED }]}>{guestRequestError}</Text>
+            ) : null}
+            {guestRequests.length === 0 ? (
+              <Text style={[S.subtleText, { color: colors.text }]}>
+                No guests are waiting or admitted.
+              </Text>
+            ) : (
+              guestRequests.map(request => (
+                <View
+                  key={request.requestId}
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 }}
+                >
+                  <View style={{ flex: 1 }}>
+                    <Text style={[S.handName, { color: colors.textDarker }]}>
+                      {request.displayName}
+                    </Text>
+                    <Text style={[S.subtleText, { color: colors.text }]}>
+                      {request.status === 'waiting' ? 'Waiting for approval' : 'Admitted'}
+                    </Text>
+                  </View>
+                  {request.status === 'waiting' ? (
+                    <>
+                      <TouchableOpacity
+                        disabled={guestActionId === request.requestId}
+                        onPress={() => manageGuest(request.requestId, 'admit')}
+                      >
+                        <Text style={[S.linkText, { color: colors.primary }]}>Admit</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        disabled={guestActionId === request.requestId}
+                        onPress={() => manageGuest(request.requestId, 'deny')}
+                      >
+                        <Text style={[S.linkText, { color: LIVE_RED }]}>Deny</Text>
+                      </TouchableOpacity>
+                    </>
+                  ) : (
+                    <TouchableOpacity
+                      disabled={guestActionId === request.requestId}
+                      onPress={() => manageGuest(request.requestId, 'remove')}
+                    >
+                      <Text style={[S.linkText, { color: LIVE_RED }]}>Remove</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              ))
+            )}
+          </View>
+        )}
+
         <View style={[S.card, { backgroundColor: colors.backgroundSecondary }]}>
           <Text style={[S.topicText, { color: colors.textDarker }]}>
             {lecture.topicName || 'Untitled Session'}
           </Text>
           <Text style={[S.subtleText, { color: colors.text }]}>
-            {students.length} {students.length === 1 ? 'student' : 'students'} in class
+            {students.length} {lecture.courseId ? (students.length === 1 ? 'student' : 'students') : (students.length === 1 ? 'attendee' : 'attendees')} in class
           </Text>
           {students.length > 0 && (
             <TouchableOpacity

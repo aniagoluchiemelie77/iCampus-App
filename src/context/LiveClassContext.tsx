@@ -31,6 +31,7 @@ const BOTTOM_CLEARANCE = 84;
 interface ActiveLiveClass {
   lectureId: string;
   courseId: string;
+  guestToken?: string;
 }
 
 interface LiveClassContextValue {
@@ -79,7 +80,9 @@ export const LiveClassProvider = ({ children }: { children: React.ReactNode }) =
   const startLiveClass = useCallback(
     (session: ActiveLiveClass) => {
       setActive(prev =>
-        prev?.lectureId === session.lectureId && prev.courseId === session.courseId
+        prev?.lectureId === session.lectureId &&
+        prev.courseId === session.courseId &&
+        prev.guestToken === session.guestToken
           ? prev
           : session,
       );
@@ -92,10 +95,15 @@ export const LiveClassProvider = ({ children }: { children: React.ReactNode }) =
     // The class route is just a blank anchor; leave it rather than show it.
     if (navigationRef.isReady() && navigationRef.getCurrentRoute()?.name === 'LiveClassSessions') {
       if (navigationRef.canGoBack()) navigationRef.goBack();
-      else (navigationRef.navigate as any)('Home', { activeTab: 'classroom' });
+      else if (active?.guestToken)
+        (navigationRef.navigate as any)('Login');
+      else
+        (navigationRef.navigate as any)('Home', {
+          activeTab: active?.courseId ? 'classroom' : 'home',
+        });
     }
     setExpanded(false);
-  }, [setExpanded]);
+  }, [active?.courseId, setExpanded]);
 
   const endLiveClass = useCallback(() => {
     setActive(null);
@@ -104,8 +112,8 @@ export const LiveClassProvider = ({ children }: { children: React.ReactNode }) =
 
   // Logging out ends the class.
   useEffect(() => {
-    if (!userUid) endLiveClass();
-  }, [userUid, endLiveClass]);
+    if (!userUid && !active?.guestToken) endLiveClass();
+  }, [userUid, active?.guestToken, endLiveClass]);
 
   // Hardware back shrinks the class instead of closing it.
   useEffect(() => {
@@ -219,6 +227,7 @@ const LiveClassOverlay = ({
         <LiveClassSessionHost
           lectureId={session.lectureId}
           courseId={session.courseId}
+          guestToken={session.guestToken}
           minimized={!expanded}
         />
       </Animated.View>

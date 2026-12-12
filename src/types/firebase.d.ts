@@ -658,9 +658,10 @@ export interface Comment {
 export interface Lecture {
   id: string;
   _id?: string;
-  courseId: Course['courseId'];
+  courseId: Course['courseId'] | null;
   topicName: string;
   hostId?: string;
+  allowExternalGuests?: boolean;
   lectureType: 'Physical' | 'Online';
   location?: string;
   startTime: Date; 
@@ -696,6 +697,7 @@ export interface CourseResource {
   resourceMimetype?: string;
   uploadedAt?: string;
   uploadedBy?: string;
+  uploadedById?: string;
 }
 export interface Course {
   id: string;
@@ -770,6 +772,7 @@ export interface Assignment {
   }>;
   uploadedAt?: string;
   uploadedBy?: string;
+  uploadedById?: string;
   dueDate: string; 
   createdAt?: string;
   submissionMethod: 'Online' | 'Physical'; 

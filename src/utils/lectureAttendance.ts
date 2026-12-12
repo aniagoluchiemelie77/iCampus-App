@@ -38,6 +38,14 @@ export const openLecturerAttendance = async (
   lecture: Lecture,
 ) => {
   const courseId = lecture.courseId;
+  if (!courseId) {
+    Toast.show({
+      type: 'error',
+      text1: 'Could not open attendance',
+      text2: 'This session is not linked to a course.',
+    });
+    return false;
+  }
   try {
     const [courseResult, exceptionsResult] = await Promise.all([
       getCourseDetailsForOngoingLecture({ courseId }),
