@@ -745,6 +745,7 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
                 return (
                   <RenderStudentTest
                     test={activeTest}
+                    course={course}
                     user={user}
                     onSubmit={handleTestSubmission}
                   />

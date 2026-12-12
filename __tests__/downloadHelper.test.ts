@@ -82,4 +82,34 @@ describe('downloadFile', () => {
       '/documents/course.pdf',
     );
   });
+
+  it('adds a document extension from MIME type', async () => {
+    const BlobUtil = require('react-native-blob-util');
+    const { Platform } = require('react-native');
+    Platform.OS = 'android';
+    Platform.Version = 30;
+    mockBlobUtilConfig.mockReturnValue({
+      fetch: jest.fn().mockResolvedValue({
+        path: () => '/cache/course',
+        info: () => ({ status: 200 }),
+      }),
+    });
+
+    await expect(
+      downloadFile(
+        'https://example.test/course',
+        'Course Notes',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      ),
+    ).resolves.toBe(true);
+
+    expect(mockBlobUtilConfig).toHaveBeenCalledWith(
+      expect.objectContaining({
+        addAndroidDownloads: expect.objectContaining({
+          title: 'Course Notes.docx',
+          path: '/downloads/Course Notes.docx',
+        }),
+      }),
+    );
+  });
 });

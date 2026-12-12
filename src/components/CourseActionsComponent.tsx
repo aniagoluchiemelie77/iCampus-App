@@ -29,6 +29,7 @@ import {
   Dimensions,
   Alert,
   Share,
+  LayoutAnimation,
 } from 'react-native';
 import {
   TestSubmission,
@@ -106,6 +107,8 @@ import {
   getAssessmentAnalysisUrl,
   fetchCourseGradebook,
 } from '../api/localGetApis';
+import { downloadFile } from '../utils/downloadHelper';
+import { downloadTestReviewPdf } from '../utils/testReviewPdf';
 const { width } = Dimensions.get('window');
 import {
   getCourseDetailsForOngoingLecture,
@@ -201,6 +204,7 @@ interface CreateAssignmentProps {
 }
 interface StudentTestProps {
   test: CreateTestPayload;
+  course?: Course | null;
   user: any;
   /**
    * Resolves with the server's grade, or null when the backend did not
@@ -236,6 +240,13 @@ interface RenderMaterialsProps {
   course: Course | null;
   onRefresh: () => Promise<void> | void;
 }
+const normalizeAssignment = (
+  assignment: Assignment & { assignmentId?: string },
+): Assignment => ({
+  ...assignment,
+  id: assignment.id || assignment.assignmentId || assignment._id || '',
+});
+
 export const CourseSearchBar: React.FC<SearchBarProps> = ({
   shouldShowSearch,
   textInput,
@@ -1720,6 +1731,9 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
   const [selectedResource, setSelectedResource] =
     useState<CourseResource | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [expandedResourceId, setExpandedResourceId] = useState<string | null>(
+    null,
+  );
   if (!course) {
     return null;
   }
@@ -1761,6 +1775,8 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
             res.type ??
             'application/octet-stream',
         ),
+        uploadedAt: res.uploadedAt ?? res.createdAt,
+        uploadedBy: res.uploadedBy ?? course.instructorName,
       } as CourseResource;
     })
     .filter(r => !!r.resourceUrl);
@@ -1847,41 +1863,11 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
       if (!completed) setActionProgress(null);
     }
   };
-  const handleDownload = async (url: string, fileName: string) => {
-    try {
-      if (Platform.OS === 'ios') {
-        await Linking.openURL(url);
-        return;
-      }
-      if (Platform.OS === 'android' && Platform.Version < 33) {
-        const granted = await PermissionsAndroid.request(
-          PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
-        );
-        if (granted !== PermissionsAndroid.RESULTS.GRANTED) return;
-      }
-
-      const downloadPath = `${RNFS.DownloadDirectoryPath}/${fileName}`;
-      Toast.show({
-        type: 'info',
-        text1: 'Downloading material...',
-        position: 'bottom',
-      });
-
-      const result = RNFS.downloadFile({ fromUrl: url, toFile: downloadPath });
-      await result.promise;
-      Toast.show({
-        type: 'success',
-        text1: 'Download Complete',
-        text2: 'Saved to Downloads folder',
-      });
-    } catch (error) {
-      Toast.show({
-        type: 'error',
-        text1: 'Download Failed',
-        text2: 'Could not complete file download.',
-      });
-    }
-  };
+  const handleDownload = async (
+    url: string,
+    fileName: string,
+    mimeType?: string,
+  ) => downloadFile(url, fileName, mimeType);
   const handleDeleteClick = (resource: CourseResource) => {
     setSelectedResource(resource);
     setDeleteModalVisible(true);
@@ -1994,8 +1980,20 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
           { paddingBottom: insets.bottom + 24 },
         ]}
         renderItem={({ item }) => {
-          const fileName = item?.resourceUrl?.split('/').pop() || 'document';
+          const urlFileName =
+            item.resourceUrl.split('?')[0].split('/').pop() || 'document';
+          const titleExtension = item.resourceTitle.match(
+            /\.[a-z0-9]{2,5}$/i,
+          )?.[0];
+          const mimeExtension =
+            item.resourceMimetype?.split('/').pop()?.replace('vnd.', '') ||
+            'pdf';
+          const fileName =
+            titleExtension
+              ? item.resourceTitle
+              : `${item.resourceTitle}.${urlFileName.includes('.') ? urlFileName.split('.').pop() : mimeExtension}`;
           const formattedSize = formatBytes(item.resourceSize as number);
+          const expanded = expandedResourceId === item.resourceId;
 
           return (
             <View
@@ -2004,74 +2002,145 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
                 { backgroundColor: colors.backgroundSecondary || '#ffffff' },
               ]}
             >
-              <View
-                style={[
-                  CourseActionStyles.iconContainer,
-                  { backgroundColor: `${colors.primary}15` },
-                ]}
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => {
+                  LayoutAnimation.configureNext(
+                    LayoutAnimation.Presets.easeInEaseOut,
+                  );
+                  setExpandedResourceId(expanded ? null : item.resourceId);
+                }}
+                style={CourseActionStyles.accordionHeader}
               >
-                <MaterialIcons
-                  name="insert-drive-file"
-                  size={24}
-                  color={colors.primary}
-                />
-              </View>
-
-              <View style={CourseActionStyles.cardInfo}>
-                <Text
+                <View
                   style={[
-                    CourseActionStyles.materialTitle,
-                    { color: colors.text },
+                    CourseActionStyles.iconContainer,
+                    { backgroundColor: `${colors.primary}15` },
                   ]}
-                  numberOfLines={1}
-                >
-                  {item.resourceTitle}
-                </Text>
-                <View style={CourseActionStyles.metaRow}>
-                  {formattedSize ? (
-                    <Text style={CourseActionStyles.metaText}>
-                      {formattedSize}
-                    </Text>
-                  ) : null}
-                  {item.resourceMimetype && (
-                    <Text style={CourseActionStyles.metaText}>
-                      • {item.resourceMimetype.split('/').pop()?.toUpperCase()}
-                    </Text>
-                  )}
-                </View>
-              </View>
-
-              <View style={CourseActionStyles.actionRow}>
-                <TouchableOpacity
-                  style={[
-                    CourseActionStyles.iconButton,
-                    { backgroundColor: `${colors.primary}10` },
-                  ]}
-                  onPress={() => handleDownload(item.resourceUrl, fileName)}
                 >
                   <MaterialIcons
-                    name="file-download"
-                    size={18}
+                    name="insert-drive-file"
+                    size={24}
                     color={colors.primary}
                   />
-                </TouchableOpacity>
+                </View>
 
-                {userRole === 'lecturer' && (
-                  <TouchableOpacity
+                <View style={CourseActionStyles.cardInfo}>
+                  <Text
                     style={[
-                      CourseActionStyles.iconButton,
-                      CourseActionStyles.deleteIconButton,
+                      CourseActionStyles.materialTitle,
+                      { color: colors.text },
                     ]}
-                    onPress={() => handleDeleteClick(item)}
+                    numberOfLines={1}
                   >
-                    <MaterialIcons
-                      name="delete-outline"
-                      size={18}
-                      color="#FF3B30"
-                    />
-                  </TouchableOpacity>
-                )}
-              </View>
+                    {item.resourceTitle}
+                  </Text>
+                  <View style={CourseActionStyles.metaRow}>
+                    {formattedSize ? (
+                      <Text style={CourseActionStyles.metaText}>
+                        {formattedSize}
+                      </Text>
+                    ) : null}
+                    {item.resourceMimetype && (
+                      <Text style={CourseActionStyles.metaText}>
+                        • {item.resourceMimetype.split('/').pop()?.toUpperCase()}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+                <MaterialIcons
+                  name={expanded ? 'keyboard-arrow-up' : 'keyboard-arrow-down'}
+                  size={22}
+                  color={colors.text}
+                />
+              </TouchableOpacity>
+
+              {expanded && (
+                <View
+                  style={[
+                    CourseActionStyles.accordionContent,
+                    { borderTopColor: colors.border },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      CourseActionStyles.detailLabel,
+                      { color: colors.textDarker },
+                    ]}
+                  >
+                    Uploaded by
+                  </Text>
+                  <Text
+                    style={[
+                      CourseActionStyles.detailValue,
+                      { color: colors.text },
+                    ]}
+                  >
+                    {item.uploadedBy || course.instructorName || 'Your lecturer'}
+                  </Text>
+                  <Text
+                    style={[
+                      CourseActionStyles.detailLabel,
+                      { color: colors.textDarker },
+                    ]}
+                  >
+                    Uploaded
+                  </Text>
+                  <Text
+                    style={[
+                      CourseActionStyles.detailValue,
+                      { color: colors.text },
+                    ]}
+                  >
+                    {item.uploadedAt
+                      ? safeFormatDate(item.uploadedAt)
+                      : 'Date unavailable'}
+                  </Text>
+                  <View style={CourseActionStyles.accordionActions}>
+                    <TouchableOpacity
+                      style={[
+                        CourseActionStyles.downloadButton,
+                        { backgroundColor: colors.primary },
+                      ]}
+                      onPress={() =>
+                        handleDownload(
+                          item.resourceUrl,
+                          fileName,
+                          item.resourceMimetype,
+                        )
+                      }
+                    >
+                      <MaterialIcons name="download" size={18} color="#fff" />
+                      <Text style={CourseActionStyles.downloadButtonText}>
+                        Download
+                      </Text>
+                    </TouchableOpacity>
+                    {userRole === 'lecturer' && (
+                      <TouchableOpacity
+                        style={[
+                          CourseActionStyles.deleteButton,
+                          { borderColor: colors.border },
+                        ]}
+                        onPress={() => handleDeleteClick(item)}
+                      >
+                        <MaterialIcons
+                          name="delete-outline"
+                          size={18}
+                          color="#FF3B30"
+                        />
+                        <Text
+                          style={[
+                            CourseActionStyles.deleteButtonText,
+                            { color: '#FF3B30' },
+                          ]}
+                        >
+                          Delete
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              )}
             </View>
           );
         }}
@@ -2215,7 +2284,7 @@ export const RenderAssignments = ({
   const [isModalVisible, setModalVisible] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [localAssignments, setLocalAssignments] = useState<Assignment[]>(
-    course?.assignments || [],
+    course?.assignments?.map(normalizeAssignment) || [],
   );
   const [searchQuery, setSearchQuery] = useState('');
   const [deleteModalVisible, setDeleteModalVisible] = useState(false);
@@ -2224,8 +2293,11 @@ export const RenderAssignments = ({
     title: string;
   } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [expandedAssignmentId, setExpandedAssignmentId] = useState<
+    string | null
+  >(null);
   useEffect(() => {
-    setLocalAssignments(course?.assignments || []);
+    setLocalAssignments(course?.assignments?.map(normalizeAssignment) || []);
   }, [course?.assignments]);
   if (!course) {
     console.log('Course details missing.');
@@ -2253,7 +2325,9 @@ export const RenderAssignments = ({
     try {
       const response = await fetchAllAssignments(course.courseId);
       if (response.success && Array.isArray(response.data)) {
-        setLocalAssignments(response.data);
+        setLocalAssignments(
+          response.data.map(normalizeAssignment),
+        );
       }
     } catch (error) {
       console.error('Refresh assignments failed:', error);
@@ -2352,6 +2426,23 @@ export const RenderAssignments = ({
         ]}
         renderItem={({ item }) => {
           const overdue = isPastDue(item.dueDate);
+          const assignmentId = item.id || item.assignmentId || item._id;
+          const assignmentKey =
+            assignmentId || `assignment-${item.title}-${item.dueDate}`;
+          const expanded = expandedAssignmentId === assignmentKey;
+          const attachments =
+            item.attachments?.length
+              ? item.attachments
+              : (item.fileUrls || (item.fileUrl ? [item.fileUrl] : [])).map(
+                  (url: string) => ({
+                    url,
+                    type: /\.(png|jpe?g|webp|gif|heic)$/i.test(url)
+                      ? ('image' as const)
+                      : ('file' as const),
+                    fileName: url.split('?')[0].split('/').pop(),
+                    mimeType: undefined,
+                  }),
+                );
 
           return (
             <View
@@ -2360,54 +2451,158 @@ export const RenderAssignments = ({
                 { backgroundColor: colors.backgroundSecondary },
               ]}
             >
-              <View style={{ flex: 1 }}>
-                <Text
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => {
+                  LayoutAnimation.configureNext(
+                    LayoutAnimation.Presets.easeInEaseOut,
+                  );
+                  setExpandedAssignmentId(expanded ? null : assignmentKey);
+                }}
+                style={CourseActionStyles.accordionHeader}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[
+                      CourseActionStyles.assignmentName,
+                      { color: colors.text },
+                    ]}
+                  >
+                    {item.title}
+                  </Text>
+                  <Text
+                    style={[
+                      CourseActionStyles.methodText,
+                      { color: colors.text },
+                    ]}
+                  >
+                    Method of Submission: {item.submissionMethod}
+                  </Text>
+                  <Text
+                    style={[
+                      CourseActionStyles.dueDate,
+                      overdue
+                        ? { color: colors.primary }
+                        : { color: colors.text },
+                    ]}
+                  >
+                    {overdue ? 'Past Due: ' : 'Due: '}{' '}
+                    {safeFormatDate(item?.dueDate)}
+                  </Text>
+                </View>
+                <MaterialIcons
+                  name={expanded ? 'keyboard-arrow-up' : 'keyboard-arrow-down'}
+                  size={22}
+                  color={colors.text}
+                />
+              </TouchableOpacity>
+              {expanded && (
+                <View
                   style={[
-                    CourseActionStyles.assignmentName,
-                    { color: colors.text },
+                    CourseActionStyles.accordionContent,
+                    { borderTopColor: colors.border },
                   ]}
                 >
-                  {item.title}
-                </Text>
-                <Text
-                  style={[
-                    CourseActionStyles.methodText,
-                    { color: colors.text },
-                  ]}
-                >
-                  Method of Submission: {item.submissionMethod}
-                </Text>
-                <Text
-                  style={[
-                    CourseActionStyles.dueDate,
-                    overdue
-                      ? { color: colors.primary }
-                      : { color: colors.text },
-                  ]}
-                >
-                  {overdue ? 'Past Due: ' : 'Due: '}{' '}
-                  {safeFormatDate(item?.dueDate)}
-                </Text>
-              </View>
-              {userRole === 'lecturer' && !overdue && (
-                <TouchableOpacity
-                  style={[
-                    CourseActionStyles.statusTag,
-                    { backgroundColor: colors.btnColor },
-                  ]}
-                  onPress={() =>
-                    handleAssignmentDeletePress(
-                      item?.id,
-                      item?.title ?? 'Assignment',
-                    )
-                  }
-                >
-                  <MaterialIcons
-                    name="delete"
-                    color={colors.btnTextColor}
-                    size={20}
-                  />
-                </TouchableOpacity>
+                  <Text
+                    style={[
+                      CourseActionStyles.detailLabel,
+                      { color: colors.textDarker },
+                    ]}
+                  >
+                    Posted by
+                  </Text>
+                  <Text
+                    style={[
+                      CourseActionStyles.detailValue,
+                      { color: colors.text },
+                    ]}
+                  >
+                    {item.uploadedBy || course.instructorName || 'Your lecturer'}
+                  </Text>
+                  {!!item.submissionInfo && (
+                    <>
+                      <Text
+                        style={[
+                          CourseActionStyles.detailLabel,
+                          { color: colors.textDarker },
+                        ]}
+                      >
+                        Instructions
+                      </Text>
+                      <Text
+                        style={[
+                          CourseActionStyles.detailValue,
+                          { color: colors.text },
+                        ]}
+                      >
+                        {item.submissionInfo}
+                      </Text>
+                    </>
+                  )}
+                  {attachments.map((attachment, index) => (
+                    <TouchableOpacity
+                      key={`${attachment.url}-${index}`}
+                      onPress={() =>
+                        downloadFile(
+                          attachment.url,
+                          attachment.fileName || `Assignment attachment ${index + 1}`,
+                          attachment.mimeType,
+                        )
+                      }
+                      style={[
+                        CourseActionStyles.attachmentRow,
+                        {
+                          borderColor: colors.border,
+                          backgroundColor: colors.background,
+                        },
+                      ]}
+                    >
+                      <MaterialIcons
+                        name={attachment.type === 'image' ? 'image' : 'description'}
+                        size={20}
+                        color={colors.primary}
+                      />
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          CourseActionStyles.attachmentName,
+                          { color: colors.text },
+                        ]}
+                      >
+                        {attachment.fileName || 'Assignment attachment'}
+                      </Text>
+                      <MaterialIcons name="download" size={18} color={colors.primary} />
+                    </TouchableOpacity>
+                  ))}
+                  {userRole === 'lecturer' && !overdue && assignmentId && (
+                    <TouchableOpacity
+                      style={[
+                        CourseActionStyles.deleteButton,
+                        { borderColor: colors.border, alignSelf: 'flex-start' },
+                      ]}
+                      onPress={() =>
+                        handleAssignmentDeletePress(
+                          assignmentId,
+                          item?.title ?? 'Assignment',
+                        )
+                      }
+                    >
+                      <MaterialIcons
+                        name="delete"
+                        color="#FF3B30"
+                        size={18}
+                      />
+                      <Text
+                        style={[
+                          CourseActionStyles.deleteButtonText,
+                          { color: '#FF3B30' },
+                        ]}
+                      >
+                        Delete assignment
+                      </Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
               )}
             </View>
           );
@@ -4134,6 +4329,7 @@ const formatClock = (totalSeconds: number) => {
 
 export const RenderStudentTest = ({
   test,
+  course,
   user,
   onSubmit,
 }: StudentTestProps) => {
@@ -4184,6 +4380,7 @@ export const RenderStudentTest = ({
     total: 0,
     correct: 0,
   });
+  const [answersRevealed, setAnswersRevealed] = useState(false);
   const [isCalcVisible, setIsCalcVisible] = useState(false);
   const [expression, setExpression] = useState('');
   const [result, setResult] = useState('');
@@ -4211,6 +4408,7 @@ export const RenderStudentTest = ({
   }, [currentIndex]);
   const pendingRef = useRef<PendingSubmission | null>(null);
   const gradedAnswersRef = useRef<any[]>([]);
+  const submittedAtRef = useRef<Date | null>(null);
   // VisionCamera v5 takes photos through a photo output (ref.takePhoto() no
   // longer exists). Used by the small proctoring camera.
   const proctorPhotoOutput = usePhotoOutput({
@@ -4608,6 +4806,7 @@ export const RenderStudentTest = ({
       return;
     }
     gradedAnswersRef.current = graded.answers || [];
+    setAnswersRevealed(!!graded.answersRevealed);
     setFinalResult({
       score: pending.flagged ? 0 : graded.score,
       total: graded.total || test.totalMarks,
@@ -4687,6 +4886,8 @@ export const RenderStudentTest = ({
     const flagged = identity.outcome === 'mismatch';
     if (flagged) setVerifyMessage(identity.message || null);
 
+    const submittedAt = new Date();
+    submittedAtRef.current = submittedAt;
     pendingRef.current = {
       flagged,
       payload: {
@@ -4696,7 +4897,7 @@ export const RenderStudentTest = ({
         matricNumber: user.matricNumber || 'N/A',
         answers: collectAnswers(),
         status: 'submitted',
-        submittedAt: new Date(),
+        submittedAt,
         proctoringData: {
           deviceId: submissionMetadata?.deviceId || 'Unknown Device',
           entrySelfieUrl: identity.label,
@@ -4772,56 +4973,37 @@ export const RenderStudentTest = ({
   const downloadStudentResultSheet = async () => {
     try {
       const gradedAnswers = gradedAnswersRef.current;
-      const dateString = new Date().toISOString().split('T')[0];
-
-      let txtContent = `==================================================\n`;
-      txtContent += `ASSESSMENT REVIEW SHEET: ${test.title}\n`;
-      txtContent += `Student: ${user.firstname} ${user.lastname} (${
-        user.matricNumber || 'N/A'
-      })\n`;
-      txtContent += `Score Captured: ${finalResult.score} / ${finalResult.total}\n`;
-      txtContent += `Date: ${dateString}\n`;
-      txtContent += `==================================================\n\n`;
-
-      if (
-        gradedAnswers.length > 0 &&
-        gradedAnswers[0].correctAnswer === undefined
-      ) {
-        txtContent += `Correct answers are released after the test closes.\n\n`;
-      }
-      gradedAnswers.forEach((item, index) => {
-        txtContent += `Q${index + 1}: ${item.questionText || ''}\n`;
-        txtContent += `Your Answer: ${
-          item.studentAnswer || '[No Answer Provided]'
-        }\n`;
-        if (item.correctAnswer !== undefined) {
-          txtContent += `Correct Answer: ${item.correctAnswer}\n`;
-        }
-        txtContent += `Outcome: ${item.isCorrect ? 'CORRECT' : 'INCORRECT'} (+${
-          item.pointsEarned
-        } Marks)\n`;
-        txtContent += `--------------------------------------------------\n`;
+      await downloadTestReviewPdf({
+        testTitle: test.title,
+        courseCode: course?.courseCode,
+        courseTitle: course?.courseTitle,
+        studentName: `${user.firstname} ${user.lastname}`.trim(),
+        matricNumber: user.matricNumber,
+        score: finalResult.score,
+        total: finalResult.total,
+        startedAt: submissionMetadata?.startTime,
+        endedAt: submittedAtRef.current,
+        answers: gradedAnswers,
+        answersRevealed,
       });
-
-      const { fs } = ReactNativeBlobUtil;
-      const sanitizeTitle = test.title.replace(/\s+/g, '_');
-      const targetPath = `${
-        fs.dirs.DownloadDir
-      }/${sanitizeTitle}_Review_${Date.now()}.txt`;
-
-      await fs.writeFile(targetPath, txtContent, 'utf8');
 
       Toast.show({
         type: 'success',
-        text1: 'Saved Successfully',
-        text2: 'Review paper stored inside your Downloads directory.',
+        text1: 'Review PDF ready',
+        text2:
+          Platform.OS === 'web'
+            ? 'Choose Save as PDF in the print dialog.'
+            : 'Use the share sheet to save your review.',
       });
     } catch (err) {
       console.error('File compilation error:', err);
       Toast.show({
         type: 'error',
         text1: 'Download Failed',
-        text2: 'Could not construct script record file.',
+        text2:
+          err instanceof Error
+            ? err.message
+            : 'Could not construct the review PDF.',
       });
     }
   };
@@ -7234,9 +7416,6 @@ export const CourseActionStyles = StyleSheet.create({
     justifyContent: 'center',
   },
   assignmentCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 18,
     borderRadius: 16,
     marginBottom: 12,
     shadowColor: PRIMARY_COLOR_TINT,
@@ -7244,6 +7423,74 @@ export const CourseActionStyles = StyleSheet.create({
     shadowOpacity: 0.05,
     shadowRadius: 4,
     elevation: 2,
+  },
+  accordionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 18,
+  },
+  accordionContent: {
+    borderTopWidth: 1,
+    paddingHorizontal: 18,
+    paddingBottom: 18,
+  },
+  detailLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 12,
+    textTransform: 'uppercase',
+  },
+  detailValue: {
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 3,
+  },
+  accordionActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 16,
+  },
+  downloadButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  downloadButtonText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  deleteButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  deleteButtonText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  attachmentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 10,
+    marginTop: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+  },
+  attachmentName: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
   },
   assignmentName: { fontSize: 14, fontWeight: '700' },
   dueDate: {
@@ -9224,9 +9471,6 @@ export const CourseActionStyles = StyleSheet.create({
     gap: 10,
   },
   materialCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 12,
     borderRadius: 12,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },

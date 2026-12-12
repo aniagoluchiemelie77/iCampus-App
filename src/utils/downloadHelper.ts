@@ -13,11 +13,37 @@ const safeFileName = (fileName: string) =>
   fileName.replace(/[<>:"/\\|?*\u0000-\u001F]/g, '-').trim() ||
   'icampus-attachment';
 
+const ensureExtension = (
+  fileName: string,
+  url: string,
+  mimeType?: string,
+) => {
+  if (/\.[a-z0-9]{2,5}$/i.test(fileName)) return fileName;
+  const urlExtension = url.split('?')[0].match(/\.([a-z0-9]{2,5})$/i)?.[1];
+  const mimeExtensions: Record<string, string> = {
+    'application/pdf': 'pdf',
+    'application/msword': 'doc',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+      'docx',
+    'application/vnd.ms-excel': 'xls',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':
+      'xlsx',
+    'application/vnd.ms-powerpoint': 'ppt',
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation':
+      'pptx',
+    'text/plain': 'txt',
+  };
+  const extension =
+    urlExtension || (mimeType ? mimeExtensions[mimeType.toLowerCase()] : null);
+  return extension ? `${fileName}.${extension}` : fileName;
+};
+
 export const downloadFile = async (
   url: string,
   fileName: string,
+  mimeType?: string,
 ): Promise<boolean> => {
-  const name = safeFileName(fileName);
+  const name = safeFileName(ensureExtension(fileName, url, mimeType));
   try {
     if (Platform.OS === 'web') {
       const response = await fetch(url);
@@ -72,6 +98,10 @@ export const downloadFile = async (
       'GET',
       url,
     );
+    const status = res.info?.().status;
+    if (typeof status === 'number' && (status < 200 || status >= 300)) {
+      throw new Error(`Attachment download failed with status ${status}.`);
+    }
     if (Platform.OS === 'ios') {
       const destination = `${RNFS.DocumentDirectoryPath}/${name}`;
       if (await RNFS.exists(destination)) {

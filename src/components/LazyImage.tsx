@@ -4,6 +4,7 @@ import {
   Image,
   ImageStyle,
   InteractionManager,
+  StyleSheet,
   StyleProp,
   View,
   ViewStyle,
@@ -56,6 +57,7 @@ export const LazyImage = ({
   onError,
 }: LazyImageProps) => {
   const [loadedUri, setLoadedUri] = useState<string | null>(null);
+  const [isDecoded, setIsDecoded] = useState(false);
   const opacity = useRef(new Animated.Value(0)).current;
   const hasTriggeredOnce = useRef(false);
 
@@ -67,6 +69,7 @@ export const LazyImage = ({
     const trigger = () => {
       hasTriggeredOnce.current = true;
       opacity.setValue(0);
+      setIsDecoded(false);
       setLoadedUri(uri);
     };
 
@@ -105,20 +108,41 @@ export const LazyImage = ({
   }
 
   return (
-    <Animated.Image
-      source={{ uri }}
-      style={[style, { opacity }]}
-      resizeMode={resizeMode}
-      onLoad={() => {
-        Animated.timing(opacity, {
-          toValue: 1,
-          duration: FADE_DURATION,
-          useNativeDriver: true,
-        }).start(({ finished }) => {
-          if (finished) onLoad?.();
-        });
-      }}
-      onError={onError}
-    />
+    <View style={style as StyleProp<ViewStyle>}>
+      <Animated.Image
+        source={{ uri }}
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            opacity,
+          },
+        ]}
+        blurRadius={isDecoded ? 0 : 12}
+        resizeMode={resizeMode}
+        onLoad={() => {
+          setIsDecoded(true);
+          Animated.timing(opacity, {
+            toValue: 1,
+            duration: FADE_DURATION,
+            useNativeDriver: true,
+          }).start(({ finished }) => {
+            if (finished) onLoad?.();
+          });
+        }}
+        onError={onError}
+      />
+      {!isDecoded && (
+        <View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: placeholderColor,
+              opacity: 0.72,
+            },
+          ]}
+        />
+      )}
+    </View>
   );
 };

@@ -694,6 +694,8 @@ export interface CourseResource {
   resourceUrl: string;
   resourceSize?: string | number;
   resourceMimetype?: string;
+  uploadedAt?: string;
+  uploadedBy?: string;
 }
 export interface Course {
   id: string;
@@ -752,12 +754,22 @@ export interface CourseException {
 export interface Assignment {
   _id?: string;
   id: string;
+  assignmentId?: string;
   title: string;
   submissionInfo?: string;
   courseId: Course['courseId'];
   lectureId?: Lecture['id'];
   fileUrl?: string;
   fileUrls?: string[];
+  attachments?: Array<{
+    url: string;
+    type?: 'image' | 'file';
+    fileName?: string;
+    mimeType?: string;
+    size?: number;
+  }>;
+  uploadedAt?: string;
+  uploadedBy?: string;
   dueDate: string; 
   createdAt?: string;
   submissionMethod: 'Online' | 'Physical'; 

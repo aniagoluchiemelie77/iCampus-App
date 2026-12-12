@@ -119,8 +119,8 @@ export const NotificationItem = ({
             }
           : isUnread
             ? {
-                backgroundColor: colors.primary + '10',
-                borderColor: colors.primary + '38',
+                backgroundColor: colors.background,
+                borderColor: colors.primary + '55',
               }
             : {
                 backgroundColor: colors.backgroundSecondary,
