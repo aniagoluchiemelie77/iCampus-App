@@ -47,6 +47,7 @@ import {
 } from '../api/localPostApis';
 import { updateExceptionStatus } from '../api/localPatchApis';
 import { deleteLectureSchedule } from '../api/localDeleteApis';
+import { updateLectureDetails } from '../api/localPutApis';
 import { useTheme } from '../context/ThemeContext';
 import { EmptyState } from '../components/EmptyFlatlistComponent';
 import { RootStackParamList } from '../../App';
@@ -64,6 +65,7 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
     lectures,
     userRole,
     exceptions: initialExceptions,
+    editLecture,
   } = route.params;
   const [isModalVisible, setModalVisible] = useState(false);
   const [selectedExceptionLecture, setSelectedExceptionLecture] =
@@ -412,26 +414,55 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
       if (!course?.courseId) return;
       setLoading(true);
       setActionProgress({
-        action: 'Creating lecture',
+        action: editLecture ? 'Updating lecture' : 'Creating lecture',
         status: 'Saving lecture schedule...',
         progress: 18,
       });
       try {
-        const result = await createLectureSchedule(
-          course.courseId,
-          lectureData,
-        );
-        if (result.success && result.lecture) {
-          setScheduledLecture(result.lecture);
+        const result = editLecture
+          ? await updateLectureDetails({
+              courseId: course.courseId,
+              lectureId: editLecture.id,
+              topicName: lectureData.topicName,
+              lectureType: lectureData.lectureType,
+              location:
+                lectureData.lectureType === 'Physical'
+                  ? lectureData.location
+                  : undefined,
+              newDate:
+                lectureData.date instanceof Date
+                  ? lectureData.date.toISOString().slice(0, 10)
+                  : undefined,
+              newStartTime:
+                lectureData.startTime instanceof Date
+                  ? lectureData.startTime.toISOString().slice(11, 16)
+                  : undefined,
+              newStartAt:
+                lectureData.startTime instanceof Date
+                  ? lectureData.startTime.toISOString()
+                  : undefined,
+            })
+          : await createLectureSchedule(course.courseId, lectureData);
+        const savedLecture = editLecture
+          ? 'data' in result
+            ? result.data
+            : undefined
+          : 'lecture' in result
+            ? result.lecture
+            : undefined;
+        if (result.success && savedLecture) {
+          setScheduledLecture(savedLecture);
           setActionProgress({
-            action: 'Creating lecture',
+            action: editLecture ? 'Updating lecture' : 'Creating lecture',
             status: 'Refreshing course and lecture information...',
             progress: 76,
           });
           await Promise.all([fetchCourseDetails(), handleFetchCourseLectures()]);
           setActionProgress({
-            action: 'Creating lecture',
-            status: 'Lecture schedule created successfully.',
+            action: editLecture ? 'Updating lecture' : 'Creating lecture',
+            status: editLecture
+              ? 'Lecture schedule updated successfully.'
+              : 'Lecture schedule created successfully.',
             progress: 100,
           });
         } else {
@@ -453,7 +484,12 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
         setLoading(false);
       }
     },
-    [course?.courseId, fetchCourseDetails, handleFetchCourseLectures],
+    [
+      course?.courseId,
+      editLecture,
+      fetchCourseDetails,
+      handleFetchCourseLectures,
+    ],
   );
 
   const handleDeleteLecture = useCallback(async (lectureId: string) => {
@@ -478,13 +514,6 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
     } finally {
       setLoading(false);
     }
-  }, []);
-
-  const handlePostponeLecture = useCallback(async (updatedLecture: any) => {
-    if (!updatedLecture) return;
-    setAllLectures(prev =>
-      prev.map(lec => (lec.id === updatedLecture.id ? updatedLecture : lec)),
-    );
   }, []);
 
   const handleLecturePress = useCallback(
@@ -679,6 +708,7 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
             course={course!}
             onSave={handleCreateLecture}
             isLoading={loading}
+            initialLecture={editLecture}
           />
         )}
         {title === 'Grade Accelerator' && userRole === 'lecturer' && (
@@ -838,8 +868,15 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
           (userRole === 'lecturer' ? (
             <LecturerLectureScheduleView
               lectures={lecturersLectureTimeline}
-              onUpdateLecture={handlePostponeLecture}
               onDeleteLecture={handleDeleteLecture}
+              onEditLecture={lecture =>
+                navigation.push('CourseSubPage', {
+                  title: 'Set Lecture Schedule',
+                  course,
+                  userRole,
+                  editLecture: lecture,
+                })
+              }
             />
           ) : (
             <RenderViewLectureSchedule

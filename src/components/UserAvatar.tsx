@@ -1,4 +1,3 @@
-import { PRIMARY_COLOR } from '../assets/styles/colors';
 import React from 'react';
 import {
   Image,
@@ -8,6 +7,7 @@ import {
   StyleProp,
   ImageStyle,
 } from 'react-native';
+import { useTheme } from '../context/ThemeContext';
 
 interface UserAvatarProps {
   profilePic?: string[] | string | null;
@@ -26,6 +26,7 @@ export const UserAvatar = ({
   style,
   organizationName,
 }: UserAvatarProps) => {
+  const { colors } = useTheme();
   const uri = Array.isArray(profilePic) ? profilePic.at(-1) : profilePic;
   const getInitials = () => {
     if (organizationName) {
@@ -44,7 +45,13 @@ export const UserAvatar = ({
     return <Image source={{ uri }} style={style} />;
   }
   return (
-    <View style={[styles.defaultContainer, style]}>
+    <View
+      style={[
+        styles.defaultContainer,
+        { backgroundColor: colors.primary },
+        style,
+      ]}
+    >
       <Text style={styles.initialsText}>{getInitials()}</Text>
     </View>
   );
@@ -52,7 +59,6 @@ export const UserAvatar = ({
 
 const styles = StyleSheet.create({
   defaultContainer: {
-    backgroundColor: PRIMARY_COLOR,
     alignItems: 'center',
     justifyContent: 'center',
   },

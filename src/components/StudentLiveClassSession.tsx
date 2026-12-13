@@ -556,6 +556,7 @@ export const StudentLiveClassSession = ({
         setInputText={setInputText}
         colors={colors}
         user={user}
+        hostId={lecture.hostId}
       />
       <AttendeeListModal
         visible={attendeeModalVisible}

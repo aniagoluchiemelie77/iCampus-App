@@ -17,7 +17,8 @@ import { StyleSheet } from 'react-native';
 import {PRIMARY_COLOR, PRIMARY_COLOR_TINT} from '../assets/styles/colors';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { UserIdentity } from './UserIdentity';
-import {UserAvatar} from './UserAvatar';
+import { formatUserIdentity } from '../utils/userIdentity';
+import { UserAvatar } from './UserAvatar';
 import { useTheme } from '../context/ThemeContext';
 import { CustomButton } from '../assets/components/AppUIComponents';
 
@@ -239,87 +240,108 @@ const formatMessageTime = (timestamp?: any) => {
   })}`;
 };
 
-const MessageBubble = React.memo(({ msg, isOwnMessage, colors }: any) => {
-  const firstName = msg.firstName || msg.firstname || '';
-  const lastName = msg.lastName || msg.lastname || '';
-  const username = msg.username || msg.userName || '';
-  const role =
-    msg.usertype || msg.role || msg.senderRole || 'Class participant';
-  const timestamp = msg.timestamp || msg.createdAt || msg.sentAt;
+const MessageBubble = React.memo(
+  ({ msg, isOwnMessage, isHost, colors }: any) => {
+    const firstName = msg.firstName || msg.firstname || '';
+    const lastName = msg.lastName || msg.lastname || '';
+    const username = msg.username || msg.userName || '';
+    const role = isHost
+      ? 'Host'
+      : msg.role ||
+        msg.senderRole ||
+        (msg.usertype === 'lecturer'
+          ? 'Host'
+          : msg.usertype === 'student'
+            ? 'Class participant'
+            : msg.isExternalGuest
+              ? 'Guest'
+              : 'Class participant');
+    const identity = formatUserIdentity(
+      {
+        firstname: firstName,
+        lastname: lastName,
+        username,
+        displayName: msg.displayName,
+        name: msg.name,
+      },
+      'Class participant',
+    );
+    const timestamp = msg.timestamp || msg.createdAt || msg.sentAt;
 
-  return (
-    <View
-      style={[
-        styles.messageRow,
-        isOwnMessage ? styles.myMessageRow : styles.theirMessageRow,
-      ]}
-    >
-      {!isOwnMessage && (
-        <UserAvatar
-          profilePic={msg.profilePic}
-          firstName={firstName}
-          lastName={lastName}
-          username={username}
-          style={styles.messageAvatar}
-        />
-      )}
+    return (
       <View
         style={[
-          styles.messageBubble,
-          isOwnMessage ? styles.myMessage : styles.theirMessage,
+          styles.messageRow,
+          isOwnMessage ? styles.myMessageRow : styles.theirMessageRow,
         ]}
       >
-        <View style={styles.senderHeader}>
-          <UserIdentity
-            firstname={firstName || username || 'Class participant'}
-            lastname={lastName}
+        {!isOwnMessage && (
+          <UserAvatar
+            profilePic={msg.profilePic}
+            firstName={firstName}
+            lastName={lastName}
             username={username}
-            tier={msg.tier || 'free'}
-            isVerified={!!msg.isVerified}
-            size="small"
-            containerStyle={{
-              ...styles.senderIdentity,
-              backgroundColor: 'transparent',
-            }}
+            style={styles.messageAvatar}
           />
+        )}
+        <View
+          style={[
+            styles.messageBubble,
+            isOwnMessage ? styles.myMessage : styles.theirMessage,
+          ]}
+        >
+          <View style={styles.senderHeader}>
+            <UserIdentity
+              firstname={identity}
+              lastname={lastName}
+              username=""
+              tier={msg.tier || 'free'}
+              isVerified={!!msg.isVerified}
+              size="small"
+              containerStyle={{
+                ...styles.senderIdentity,
+                backgroundColor: 'transparent',
+              }}
+            />
+            <Text
+              style={[
+                styles.senderRole,
+                { color: isOwnMessage ? colors.btnTextColor : colors.text },
+              ]}
+            >
+              {role}
+            </Text>
+          </View>
           <Text
             style={[
-              styles.senderRole,
+              styles.messageText,
               { color: isOwnMessage ? colors.btnTextColor : colors.text },
             ]}
           >
-            {role}
+            {msg.text}
+          </Text>
+          <Text
+            style={[
+              styles.messageTimestamp,
+              { color: isOwnMessage ? colors.btnTextColor : colors.text },
+            ]}
+          >
+            {formatMessageTime(timestamp)}
           </Text>
         </View>
-        <Text
-          style={[
-            styles.messageText,
-            { color: isOwnMessage ? colors.btnTextColor : colors.text },
-          ]}
-        >
-          {msg.text}
-        </Text>
-        <Text
-          style={[
-            styles.messageTimestamp,
-            { color: isOwnMessage ? colors.btnTextColor : colors.text },
-          ]}
-        >
-          {formatMessageTime(timestamp)}
-        </Text>
+        {isOwnMessage && (
+          <UserAvatar
+            profilePic={msg.profilePic}
+            firstName={firstName}
+            lastName={lastName}
+            username={username}
+            style={styles.messageAvatar}
+          />
+        )}
       </View>
-      {isOwnMessage && (
-        <UserAvatar
-          profilePic={msg.profilePic}
-          firstName={firstName}
-          lastName={lastName}
-          username={username}
-          style={styles.messageAvatar}
-        />
-      )}
-    </View>
-  );
-});
+    );
+  },
+);
 const ChatInput = ({ text, onChangeText, onSend, colors }: any) => (
   <KeyboardAvoidingView
     behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -327,7 +349,10 @@ const ChatInput = ({ text, onChangeText, onSend, colors }: any) => (
     <View
       style={[
         styles.chatInputRow,
-        { backgroundColor: colors.background, borderColor: colors.border + '80' },
+        {
+          backgroundColor: colors.background,
+          borderColor: colors.border + '80',
+        },
       ]}
     >
       <TextInput
@@ -392,6 +417,7 @@ export const ChatModal = ({
   setInputText,
   colors,
   user,
+  hostId,
 }: any) => {
   const scrollViewRef = useRef<ScrollView>(null);
   // A fixed height (not "70%" of an auto-sized parent) so the message list
@@ -434,6 +460,7 @@ export const ChatModal = ({
               key={msg.id}
               msg={msg}
               isOwnMessage={(msg.userId || msg.senderId) === user.uid}
+              isHost={(msg.userId || msg.senderId) === hostId}
               colors={colors}
             />
           ))}
@@ -460,11 +487,14 @@ export const AttendeeListModal = ({
   // grew past the window instead of scrolling.
   const { height: windowHeight } = useWindowDimensions();
   return (
-  <BottomSheet visible={visible} onDismiss={onDismiss}>
+    <BottomSheet visible={visible} onDismiss={onDismiss}>
       <View
         style={[
           styles.bottomModalContainer,
-          { maxHeight: windowHeight * 0.7, backgroundColor: colors.backgroundSecondary },
+          {
+            maxHeight: windowHeight * 0.7,
+            backgroundColor: colors.backgroundSecondary,
+          },
         ]}
       >
         <View style={styles.modalHandle} />
@@ -489,7 +519,7 @@ export const AttendeeListModal = ({
           )}
         />
       </View>
-  </BottomSheet>
+    </BottomSheet>
   );
 };
 export const ConfirmationModal = ({
@@ -606,9 +636,7 @@ export const ParticipantStack = ({
             { borderColor: themeColors.background },
           ]}
         >
-          <Text style={styles.stackMoreText}>
-            +{extra > 99 ? '99' : extra}
-          </Text>
+          <Text style={styles.stackMoreText}>+{extra > 99 ? '99' : extra}</Text>
         </View>
       )}
     </TouchableOpacity>
@@ -661,7 +689,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 6,
-    marginBottom: 4,
+    marginBottom: 6,
   },
   senderIdentity: {
     flexShrink: 1,
@@ -675,11 +703,11 @@ const styles = StyleSheet.create({
   myMessage: {
     alignSelf: 'flex-end',
     backgroundColor: PRIMARY_COLOR,
-    borderBottomRightRadius: 0,
+    borderBottomRightRadius: -5,
   },
   theirMessage: {
     alignSelf: 'flex-start',
-    borderBottomLeftRadius: 0,
+    borderBottomLeftRadius: -5,
     borderColor: PRIMARY_COLOR_TINT,
     borderWidth: 0.8,
   },
@@ -698,7 +726,12 @@ const styles = StyleSheet.create({
   sheetFrame: { width: '100%', maxWidth: 640, alignSelf: 'center' },
   chatSheet: { maxHeight: '100%', paddingBottom: 16 },
   messageListContent: { paddingBottom: 12, flexGrow: 1 },
-  chatEmpty: { textAlign: 'center', opacity: 0.7, marginTop: 24, fontSize: 13.5 },
+  chatEmpty: {
+    textAlign: 'center',
+    opacity: 0.7,
+    marginTop: 24,
+    fontSize: 13.5,
+  },
   stackRow: { flexDirection: 'row', alignItems: 'center' },
   stackRing: {
     width: 30,

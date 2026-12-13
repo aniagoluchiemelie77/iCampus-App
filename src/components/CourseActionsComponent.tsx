@@ -86,7 +86,7 @@ import {
 import { deleteCourseMaterial } from '../api/localDeleteApis';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { ActionProgressModal } from './ActionProgressModal';
-import { updateCourseContent, updateLectureDetails } from '../api/localPutApis';
+import { updateCourseContent } from '../api/localPutApis';
 import {
   createCourseContent,
   extractCourseContentFromImage,
@@ -174,6 +174,7 @@ interface RenderScheduleProps {
   course: Course;
   onSave: (data: CreateLecturePayload) => Promise<void>;
   isLoading: boolean;
+  initialLecture?: Lecture;
 }
 interface StudentExceptionsProps {
   exceptions: CourseException[];
@@ -3273,18 +3274,29 @@ export const RenderScheduleLecture = ({
   course,
   onSave,
   isLoading,
+  initialLecture,
 }: RenderScheduleProps) => {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const initialStart = initialLecture
+    ? resolveLectureTime(initialLecture, 'start')
+    : null;
+  const initialEnd = initialLecture
+    ? resolveLectureTime(initialLecture, 'end')
+    : null;
   const [repeatWeeks, setRepeatWeeks] = useState(1);
   const [showTopicPicker, setShowTopicPicker] = useState(false);
   const [form, setForm] = useState({
-    topicName: '',
-    lectureType: 'Physical' as 'Physical' | 'Online',
-    location: '',
-    startTime: '08:00',
-    endTime: '10:00',
-    date: todayString(),
+    topicName: initialLecture?.topicName || '',
+    lectureType: (initialLecture?.lectureType === 'Online'
+      ? 'Online'
+      : 'Physical') as 'Physical' | 'Online',
+    location: initialLecture?.location || '',
+    startTime: initialStart ? moment(initialStart).format('HH:mm') : '08:00',
+    endTime: initialEnd ? moment(initialEnd).format('HH:mm') : '10:00',
+    date: initialStart
+      ? moment(initialStart).format('YYYY-MM-DD')
+      : todayString(),
   });
   const { pickerMode, showPicker, hidePicker, formatTime } =
     useDateTimePicker();
@@ -3361,7 +3373,7 @@ export const RenderScheduleLecture = ({
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <PageHeader
-        title="Create Lecture"
+        title={initialLecture ? 'Edit Lecture' : 'Create Lecture'}
         subtitle={course?.courseCode || course?.courseTitle}
       />
       <ScrollView
@@ -3455,53 +3467,55 @@ export const RenderScheduleLecture = ({
           </View>
         </FormCard>
 
-        <FormCard
-          title="Repeat weekly"
-          subtitle="Create the same lecture for the following weeks"
-          icon="repeat"
-        >
-          <View
-            style={[
-              lectureFormUi.stepper,
-              {
-                backgroundColor: colors.background,
-                borderColor: colors.border + '80',
-              },
-            ]}
+        {!initialLecture && (
+          <FormCard
+            title="Repeat weekly"
+            subtitle="Create the same lecture for the following weeks"
+            icon="repeat"
           >
-            <TouchableOpacity
-              onPress={() => setRepeatWeeks(w => Math.max(1, w - 1))}
-              disabled={repeatWeeks <= 1}
+            <View
               style={[
-                lectureFormUi.stepBtn,
+                lectureFormUi.stepper,
                 {
-                  backgroundColor: colors.primary + '15',
-                  opacity: repeatWeeks <= 1 ? 0.4 : 1,
+                  backgroundColor: colors.background,
+                  borderColor: colors.border + '80',
                 },
               ]}
             >
-              <MaterialIcons name="remove" size={20} color={colors.primary} />
-            </TouchableOpacity>
-            <Text
-              style={[lectureFormUi.stepValue, { color: colors.textDarker }]}
-            >
-              {repeatWeeks} {repeatWeeks > 1 ? 'weeks' : 'week'}
-            </Text>
-            <TouchableOpacity
-              onPress={() => setRepeatWeeks(w => Math.min(12, w + 1))}
-              disabled={repeatWeeks >= 12}
-              style={[
-                lectureFormUi.stepBtn,
-                {
-                  backgroundColor: colors.primary + '15',
-                  opacity: repeatWeeks >= 12 ? 0.4 : 1,
-                },
-              ]}
-            >
-              <MaterialIcons name="add" size={20} color={colors.primary} />
-            </TouchableOpacity>
-          </View>
-        </FormCard>
+              <TouchableOpacity
+                onPress={() => setRepeatWeeks(w => Math.max(1, w - 1))}
+                disabled={repeatWeeks <= 1}
+                style={[
+                  lectureFormUi.stepBtn,
+                  {
+                    backgroundColor: colors.primary + '15',
+                    opacity: repeatWeeks <= 1 ? 0.4 : 1,
+                  },
+                ]}
+              >
+                <MaterialIcons name="remove" size={20} color={colors.primary} />
+              </TouchableOpacity>
+              <Text
+                style={[lectureFormUi.stepValue, { color: colors.textDarker }]}
+              >
+                {repeatWeeks} {repeatWeeks > 1 ? 'weeks' : 'week'}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setRepeatWeeks(w => Math.min(12, w + 1))}
+                disabled={repeatWeeks >= 12}
+                style={[
+                  lectureFormUi.stepBtn,
+                  {
+                    backgroundColor: colors.primary + '15',
+                    opacity: repeatWeeks >= 12 ? 0.4 : 1,
+                  },
+                ]}
+              >
+                <MaterialIcons name="add" size={20} color={colors.primary} />
+              </TouchableOpacity>
+            </View>
+          </FormCard>
+        )}
 
         <InfoBanner icon="event-available" text={summary} />
       </ScrollView>
@@ -3517,7 +3531,13 @@ export const RenderScheduleLecture = ({
         ]}
       >
         <CustomButton
-          title={isLoading ? 'Saving...' : 'Create Lecture'}
+          title={
+            isLoading
+              ? 'Saving...'
+              : initialLecture
+                ? 'Save Changes'
+                : 'Create Lecture'
+          }
           onPress={validateAndSave}
           isLoading={isLoading}
           disabled={isLoading}
@@ -6426,26 +6446,19 @@ export const RenderViewLectureSchedule = ({
 };
 export const LecturerLectureScheduleView = ({
   lectures,
-  onUpdateLecture,
   onDeleteLecture,
+  onEditLecture,
 }: {
   lectures: Lecture[];
-  onUpdateLecture: (updated: Lecture) => void;
   onDeleteLecture: (id: string) => void;
+  onEditLecture: (lecture: Lecture) => void;
 }) => {
   const { colors } = useTheme();
   const navigation = useNavigation<any>();
   const [ongoingLecture, setOngoingLecture] = useState<Lecture | null>(null);
   const user = useAppSelector(state => state.user) || {};
   const [selectedLecture, setSelectedLecture] = useState<Lecture | null>(null);
-  const [showPostponeModal, setShowPostponeModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [editTopicName, setEditTopicName] = useState('');
-  const [editLectureType, setEditLectureType] = useState<
-    'Physical' | 'Online' | 'Recorded'
-  >('Physical');
-  const [editLocation, setEditLocation] = useState('');
-  const [editDate, setEditDate] = useState(new Date());
   const [clock, setClock] = useState(Date.now());
   const flatListRef = useRef<FlatList>(null);
   const today = todayKey();
@@ -6464,59 +6477,6 @@ export const LecturerLectureScheduleView = ({
       return;
     }
     flatListRef.current?.scrollToIndex({ index, animated: true });
-  };
-
-  const handleEditSave = async () => {
-    if (!selectedLecture) return;
-    // Local calendar day and wall-clock time, plus the exact instant so the
-    // server never has to guess the time zone.
-    const formattedDate = moment(editDate).format('YYYY-MM-DD');
-    const formattedTime = moment(editDate).format('HH:mm');
-
-    try {
-      const payload = {
-        courseId: selectedLecture.courseId,
-        lectureId: selectedLecture.id,
-        topicName: editTopicName,
-        lectureType: editLectureType,
-        location: editLectureType === 'Physical' ? editLocation : undefined,
-        newDate: formattedDate,
-        newStartTime: formattedTime,
-        newStartAt: editDate.toISOString(),
-      };
-      const result = await updateLectureDetails(payload);
-
-      if (result.success) {
-        Toast.show({
-          type: 'success',
-          text1: 'Success',
-          text2: 'Lecture updated successfully!',
-        });
-        onUpdateLecture(result.data);
-        setShowPostponeModal(false);
-      } else {
-        Toast.show({
-          type: 'error',
-          text1: 'Error',
-          text2: result.error,
-        });
-      }
-    } catch (error) {
-      Toast.show({
-        type: 'error',
-        text1: 'Error',
-        text2: 'Failed to connect to server',
-      });
-    }
-  };
-
-  const handleOpenEditModal = (lecture: Lecture) => {
-    setSelectedLecture(lecture);
-    setEditTopicName(lecture.topicName);
-    setEditLectureType(lecture.lectureType);
-    setEditLocation(lecture.location || '');
-    setEditDate(resolveLectureTime(lecture, 'start') ?? new Date());
-    setShowPostponeModal(true);
   };
 
   const handleJoinLecture = async () => {
@@ -6591,7 +6551,7 @@ export const LecturerLectureScheduleView = ({
         calendarAction={
           canAddToCalendar ? () => handleAddLectureToCalendar(item) : undefined
         }
-        onEdit={hasPassed ? undefined : () => handleOpenEditModal(item)}
+        onEdit={hasPassed ? undefined : () => onEditLecture(item)}
         onDelete={
           hasPassed
             ? undefined
@@ -6646,124 +6606,6 @@ export const LecturerLectureScheduleView = ({
           color={colors.btnTextColor}
         />
       </TouchableOpacity>
-      <Modal visible={showPostponeModal} transparent animationType="slide">
-        <Pressable
-          style={CourseActionStyles.modalOverlay}
-          onPress={() => setShowPostponeModal(false)}
-        >
-          <TouchableWithoutFeedback>
-            <View
-              style={[
-                CourseActionStyles.modalContent,
-                { backgroundColor: colors.backgroundSecondary },
-              ]}
-            >
-              <Text
-                style={[
-                  CourseActionStyles.modalTitle,
-                  { color: colors.textDarker },
-                ]}
-              >
-                Edit Lecture Details
-              </Text>
-              <Text
-                style={[CourseActionStyles.modalText, { color: colors.text }]}
-              >
-                Topic Name:
-              </Text>
-              <TextInput
-                style={[
-                  CourseActionStyles.input,
-                  { color: colors.text, borderColor: colors.border },
-                ]}
-                value={editTopicName}
-                onChangeText={setEditTopicName}
-                placeholder="Enter topic name"
-                placeholderTextColor={colors.inputTextHolder}
-              />
-              <Text
-                style={[CourseActionStyles.modalText, { color: colors.text }]}
-              >
-                Lecture Type:
-              </Text>
-              <View style={CourseActionStyles.editModalPicker}>
-                <Picker
-                  selectedValue={editLectureType}
-                  onValueChange={itemValue => setEditLectureType(itemValue)}
-                  dropdownIconColor={colors.text}
-                >
-                  <Picker.Item
-                    label="Physical"
-                    value="Physical"
-                    color={colors.text}
-                  />
-                  <Picker.Item
-                    label="Online"
-                    value="Online"
-                    color={colors.text}
-                  />
-                  <Picker.Item
-                    label="Recorded"
-                    value="Recorded"
-                    color={colors.text}
-                  />
-                </Picker>
-              </View>
-              {editLectureType === 'Physical' && (
-                <>
-                  <Text
-                    style={[
-                      CourseActionStyles.modalText,
-                      { color: colors.text },
-                    ]}
-                  >
-                    Lecture Location:
-                  </Text>
-                  <TextInput
-                    style={[
-                      CourseActionStyles.input,
-                      { color: colors.text, borderColor: colors.border },
-                    ]}
-                    value={editLocation}
-                    onChangeText={setEditLocation}
-                    placeholder="e.g. Room 402, Science Block"
-                    placeholderTextColor={colors.inputTextHolder}
-                  />
-                </>
-              )}
-              <Text
-                style={[CourseActionStyles.modalText, { color: colors.text }]}
-              >
-                Date & Start Time:
-              </Text>
-              <DateTimePicker
-                value={editDate}
-                mode="datetime"
-                display="default"
-                onChange={(event, date) => date && setEditDate(date)}
-              />
-              <View
-                style={[CourseActionStyles.modalActions, { marginTop: 25 }]}
-              >
-                <CustomButton
-                  title="Cancel"
-                  onPress={() => setShowPostponeModal(false)}
-                  iconName="cancel"
-                  iconColor="#fff"
-                  style={CourseActionStyles.approveBtn}
-                />
-                <CustomButton
-                  title="Save Changes"
-                  onPress={handleEditSave}
-                  iconName="check-circle"
-                  iconColor="#fff"
-                  style={CourseActionStyles.approveBtn}
-                />
-              </View>
-            </View>
-          </TouchableWithoutFeedback>
-        </Pressable>
-      </Modal>
       <ActionModal
         visible={showDeleteModal}
         onClose={() => {

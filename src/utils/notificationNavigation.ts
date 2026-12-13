@@ -321,17 +321,23 @@ export const navigateForNotification = (
     case 'LECTURE_POSTPONED':
     case 'LECTURE_VENUE_CHANGE':
     case 'LECTURE_TYPE_CHANGE':
-    case 'LECTURE_SCHEDULED':
     case 'LECTURE_REMINDER':
       if (
-        (item.actionType === 'LECTURE_REMINDER' ||
-          item.actionType === 'LECTURE_SCHEDULED') &&
+        item.actionType === 'LECTURE_REMINDER' &&
         showLectureReminderPrompt(navigation, item, user, onLectureReminder)
       ) {
         return;
       }
       navigation.navigate('CourseSubPage', {
         title: 'View Lecture Schedule',
+        userRole: user.usertype,
+      });
+      return;
+
+    case 'LECTURE_SCHEDULED':
+      navigation.navigate('CourseSubPage', {
+        title: 'View Lecture Schedule',
+        course: resolveCourse(item) || undefined,
         userRole: user.usertype,
       });
       return;

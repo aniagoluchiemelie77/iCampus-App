@@ -75,10 +75,8 @@ describe('navigateForNotification', () => {
     });
   });
 
-  it('shows scheduled lectures as details instead of opening a live session', () => {
+  it('opens newly scheduled lectures in the matching schedule view', () => {
     const navigation = nav();
-    const showReminder = jest.fn();
-    const startTime = new Date(Date.now() + 30 * 60_000).toISOString();
     navigateForNotification(
       navigation,
       {
@@ -88,25 +86,34 @@ describe('navigateForNotification', () => {
           courseId: 'C1',
           lectureType: 'Physical',
           topicName: 'Lab session',
-          startTime,
-          endTime: new Date(Date.now() + 90 * 60_000).toISOString(),
         },
       },
       user,
-      showReminder,
     );
 
-    expect(showReminder).toHaveBeenCalledWith(
-      expect.objectContaining({
-        lectureId: 'L3',
-        topicName: 'Lab session',
-        start: new Date(startTime),
-      }),
+    expect(navigation.navigate).toHaveBeenCalledWith('CourseSubPage', {
+      title: 'View Lecture Schedule',
+      course: { courseId: 'C1' },
+      userRole: 'student',
+    });
+  });
+
+  it('opens lecturer schedule notifications for lecturers', () => {
+    const navigation = nav();
+    navigateForNotification(
+      navigation,
+      {
+        actionType: 'LECTURE_SCHEDULED',
+        payload: { courseId: 'C2', lectureId: 'L8', lectureType: 'Online' },
+      },
+      { uid: 'lecturer-1', usertype: 'lecturer' },
     );
-    expect(navigation.navigate).not.toHaveBeenCalledWith(
-      'LiveClassSessions',
-      expect.anything(),
-    );
+
+    expect(navigation.navigate).toHaveBeenCalledWith('CourseSubPage', {
+      title: 'View Lecture Schedule',
+      course: { courseId: 'C2' },
+      userRole: 'lecturer',
+    });
   });
 
   it('does not open a physical lecture as a live class', () => {

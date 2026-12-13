@@ -206,6 +206,7 @@ export type RootStackParamList = {
     lectures?: Lecture[];
     exceptions?: CourseException[];
     assessmentId?: string;
+    editLecture?: Lecture;
   };
   CreateAssessment: {
     course: Course;

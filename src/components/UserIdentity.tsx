@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ViewStyle } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { TIER_COLORS } from '../constants/inAppConstants';
 import { useTheme } from '../context/ThemeContext';
+import { formatUserIdentity } from '../utils/userIdentity';
 
 interface UserIdentityProps {
   firstname: string;
@@ -35,14 +36,14 @@ export const UserIdentity: React.FC<UserIdentityProps> = ({
   const tierColor = TIER_COLORS[tier] || TIER_COLORS.free;
   const displayName = isOrganization
     ? organizationName
-    : `${firstname} ${lastname}`;
+    : formatUserIdentity({ firstname, lastname, username }, 'User');
 
   return (
     <View
       style={[
         styles.container,
         containerStyle,
-        { backgroundColor: colors.backgroundSecondary },
+        !containerStyle && { backgroundColor: colors.backgroundSecondary },
       ]}
     >
       <Text
@@ -54,7 +55,7 @@ export const UserIdentity: React.FC<UserIdentityProps> = ({
         numberOfLines={1}
         ellipsizeMode="tail"
       >
-        {displayName} {username ? `@${username}` : ''}
+        {displayName}
       </Text>
       {tier !== 'free' && (
         <MaterialIcons
