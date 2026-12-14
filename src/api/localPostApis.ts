@@ -17,6 +17,8 @@ import ReactNativeBlobUtil from 'react-native-blob-util';
 import {
   fetchWithAuth,
   refreshSessionToken,
+  isSessionRejected,
+  handleLogout as handleUserLogout,
   getCurrentPushToken,
   teardownPushNotifications,
 } from '../utils/userTokenAuth';
@@ -2156,31 +2158,88 @@ export const saveCourseMaterial = async (
 ): Promise<{ success: boolean; message?: string; error?: string }> => {
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-    const formData = new FormData();
-    formData.append('resourceTitle', payload.resourceTitle);
-    await appendFile(formData, 'file', payload.file);
-    const response = await fetchWithAuth(
-      `${cleanBaseUrl}/users/lecturers/class/courses/uploadMaterial/${courseId}`,
-      {
-        method: 'POST',
-        headers: {
-          'X-Idempotency-Key': uuidv4(),
-        },
-        body: formData,
-        signal,
-      },
-    );
-    const result = await response.json();
-    if (!response.ok) {
+    const url = `${cleanBaseUrl}/users/lecturers/class/courses/uploadMaterial/${courseId}`;
+    const idempotencyKey = uuidv4();
+    const filePart = await toFormDataFile(payload.file);
+    const send = (token: string | null) =>
+      new Promise<{ status: number; data: any }>((resolve, reject) => {
+        const formData = new FormData();
+        formData.append('resourceTitle', payload.resourceTitle);
+        formData.append('file', filePart);
+
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', url);
+        if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+        xhr.setRequestHeader('X-Idempotency-Key', idempotencyKey);
+        xhr.setRequestHeader('Accept', 'application/json');
+        xhr.timeout = 120000;
+
+        let settled = false;
+        const finish = (callback: () => void) => {
+          if (settled) return;
+          settled = true;
+          signal?.removeEventListener('abort', abort);
+          callback();
+        };
+        const abort = () =>
+          finish(() => {
+            xhr.abort();
+            reject(new Error('Request cancelled.'));
+          });
+
+        xhr.onload = () => {
+          let data: any = {};
+          try {
+            data = xhr.responseText ? JSON.parse(xhr.responseText) : {};
+          } catch {
+            data = { message: 'The server sent an unexpected response.' };
+          }
+          finish(() => resolve({ status: xhr.status, data }));
+        };
+        xhr.onerror = () =>
+          finish(() =>
+            reject(new Error('Upload failed. Check your connection and try again.')),
+          );
+        xhr.ontimeout = () =>
+          finish(() =>
+            reject(new Error('Upload timed out. Please try again.')),
+          );
+        xhr.onabort = () =>
+          finish(() => reject(new Error('Request cancelled.')));
+
+        if (signal?.aborted) {
+          abort();
+          return;
+        }
+        signal?.addEventListener('abort', abort, { once: true });
+        xhr.send(formData);
+      });
+
+    let response = await send(await AsyncStorage.getItem('accessToken'));
+    if (response.status === 401) {
+      let freshToken: string;
+      try {
+        freshToken = await refreshSessionToken();
+      } catch (refreshError) {
+        if (isSessionRejected(refreshError)) {
+          await handleUserLogout();
+          throw new Error('Session expired. Please log in again.');
+        }
+        throw new Error('Could not reach the server. Please try again.');
+      }
+      response = await send(freshToken);
+    }
+    if (response.status < 200 || response.status >= 300) {
       return {
         success: false,
         error:
-          result.message || 'Failed to sync material with backend servers.',
+          response.data.message ||
+          'Failed to sync material with backend servers.',
       };
     }
     return {
       success: true,
-      message: result.message || 'Material synchronized successfully.',
+      message: response.data.message || 'Material synchronized successfully.',
     };
   } catch (error: any) {
     if (error.name === 'AbortError') {

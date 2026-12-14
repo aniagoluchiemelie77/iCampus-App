@@ -44,7 +44,7 @@ export const teardownPushNotifications = async () => {
   }
 };
 
-const handleLogout = async () => {
+export const handleLogout = async () => {
   await teardownPushNotifications();
   await clearSession();
   // Fall back to the app-wide container ref (setNavigationRef is optional).

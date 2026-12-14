@@ -70,6 +70,12 @@ import {
   WebAssessmentCamera,
   WebAssessmentCameraHandle,
 } from './WebAssessmentCamera';
+import { LivenessFace } from '../utils/liveness';
+import {
+  createHeadTurnState,
+  MAX_HEAD_TURN_MS,
+  trackHeadTurn,
+} from '../utils/proctorAttention';
 import ImageResizer from '@bam.tech/react-native-image-resizer';
 import { precheckSelfie } from '../utils/facePrecheck';
 import { MathSymbolBar, insertAtSelection } from './MathSymbolBar';
@@ -219,6 +225,7 @@ export type ServerTestResult = {
   score: number;
   total: number;
   correct: number;
+  identityBlocked?: boolean;
   /** Correct answers are only sent once the test window has closed. */
   answersRevealed?: boolean;
   answers?: Array<{
@@ -4407,7 +4414,7 @@ type ProctorInterruption = {
 };
 type ProctorSnapshot = {
   at: string;
-  reason: 'entry' | 'random' | 'return';
+  reason: 'entry' | 'random' | 'return' | 'headTurn';
   outcome: 'ok' | 'mismatch' | 'away' | 'multipleFaces' | 'error';
   faceCount?: number | null;
   lookingAtScreen?: boolean | null;
@@ -4511,10 +4518,6 @@ export const RenderStudentTest = ({
     qualityPrioritization: 'speed',
   });
   const webCameraRef = useRef<WebAssessmentCameraHandle>(null);
-  const proctorOutputs = useMemo(
-    () => [proctorPhotoOutput],
-    [proctorPhotoOutput],
-  );
   const captureProctorPhoto = async () => {
     if (isWeb) {
       if (!webCameraRef.current) throw new Error('Web camera is unavailable.');
@@ -4541,6 +4544,7 @@ export const RenderStudentTest = ({
   const snapshotBusyRef = useRef(false);
   const snapshotTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attentionWarningsRef = useRef(0);
+  const headTurnStateRef = useRef(createHeadTurnState());
   const [awayNotice, setAwayNotice] = useState<{ seconds: number } | null>(
     null,
   );
@@ -4549,6 +4553,64 @@ export const RenderStudentTest = ({
     phaseRef.current = next;
     setPhase(next);
   }, []);
+  const proctorFaceDetectorOutput = useMemo(() => {
+    if (Platform.OS === 'web') return null;
+    try {
+      const { createFaceDetectorOutput } = require('react-native-vision-camera-face-detector');
+      return createFaceDetectorOutput({
+        performanceMode: 'fast',
+        runClassifications: true,
+        trackingEnabled: true,
+        minFaceSize: 0.15,
+        cameraFacing: 'front',
+        outputResolution: 'preview',
+        onFacesDetected: (faces: LivenessFace[]) => {
+          if (phaseRef.current !== 'active' || appState.current !== 'active') {
+            headTurnStateRef.current = createHeadTurnState();
+            return;
+          }
+          const face = faces.length === 1 ? faces[0] : null;
+          const tracked = trackHeadTurn(
+            headTurnStateRef.current,
+            faces.length,
+            face?.yawAngle,
+            face?.pitchAngle,
+            Date.now(),
+          );
+          headTurnStateRef.current = tracked.state;
+          if (!tracked.exceeded) return;
+
+          snapshotsRef.current.push({
+            at: new Date().toISOString(),
+            reason: 'headTurn',
+            outcome: 'away',
+            faceCount: 1,
+            lookingAtScreen: false,
+            suspicious: `Head turned away for more than ${MAX_HEAD_TURN_MS / 1000} seconds`,
+          });
+          attentionWarningsRef.current += 1;
+          setCheatingCount(count => count + 1);
+          Toast.show({
+            type: 'error',
+            text1: 'Strike: looking away',
+            text2: `Face the screen. A head turn over ${MAX_HEAD_TURN_MS / 1000} seconds is recorded.`,
+          });
+        },
+        onError: (error: Error) =>
+          console.warn('[Assessment proctoring] Face detector error:', error),
+      });
+    } catch (error) {
+      console.warn('[Assessment proctoring] Face detector unavailable:', error);
+      return null;
+    }
+  }, []);
+  const proctorOutputs = useMemo(
+    () =>
+      proctorFaceDetectorOutput
+        ? [proctorPhotoOutput, proctorFaceDetectorOutput]
+        : [proctorPhotoOutput],
+    [proctorPhotoOutput, proctorFaceDetectorOutput],
+  );
 
   const activeQuestions: any[] =
     shuffledQuestions.length > 0 ? shuffledQuestions : test.questions || [];
@@ -4900,14 +4962,15 @@ export const RenderStudentTest = ({
       goTo('submitFailed');
       return;
     }
+    const identityBlocked = pending.flagged || graded.identityBlocked === true;
     gradedAnswersRef.current = graded.answers || [];
     setAnswersRevealed(!!graded.answersRevealed);
     setFinalResult({
-      score: pending.flagged ? 0 : graded.score,
+      score: identityBlocked ? 0 : graded.score,
       total: graded.total || test.totalMarks,
-      correct: pending.flagged ? 0 : graded.correct,
+      correct: identityBlocked ? 0 : graded.correct,
     });
-    goTo(pending.flagged ? 'rejected' : 'done');
+    goTo(identityBlocked ? 'rejected' : 'done');
   }, [onSubmit, test.totalMarks, goTo]);
 
   const handleFinalSubmit = async (forced = false) => {

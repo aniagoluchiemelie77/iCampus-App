@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 import ImagePicker from 'react-native-image-crop-picker';
 import { pick, types, errorCodes, isErrorWithCode } from '@react-native-documents/picker';
 import Toast from 'react-native-toast-message';
+import { mimeFromUri } from '../utils/formDataFile';
 
 export const useMediaPicker = () => {
   const pickImage = useCallback(async () => {
@@ -25,7 +26,8 @@ export const useMediaPicker = () => {
   const pickDocument = useCallback(async () => {
     try {
       const [result] = await pick({ type: [types.allFiles] });
-      return { uri: result.uri, type: 'file' as const, name: result.name || 'document' };
+      const name = result.name || 'document';
+      return { uri: result.uri, type: mimeFromUri(name, 'file'), name };
     } catch (err: any) {
       if (!(isErrorWithCode(err) && err.code === errorCodes.OPERATION_CANCELED)) {
         Toast.show({ type: 'error', text1: 'Document Error', text2: 'Selection failed.' });

@@ -350,12 +350,18 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
         const result = await submitStudentTest(payload);
         const graded: ServerTestResult | undefined = result.data?.result;
         if (result.success && graded) {
+          const identityBlocked = result.data?.success === false;
           Toast.show({
-            type: 'success',
-            text1: 'Test Submitted!',
-            text2: 'Your grade has been recorded.',
+            type: identityBlocked ? 'error' : 'success',
+            text1: identityBlocked ? 'Submission Flagged' : 'Test Submitted!',
+            text2: identityBlocked
+              ? 'Identity verification failed. This submission was recorded with no score.'
+              : 'Your grade has been recorded.',
           });
-          return graded;
+          return {
+            ...graded,
+            identityBlocked,
+          };
         }
         Toast.show({
           type: 'error',
