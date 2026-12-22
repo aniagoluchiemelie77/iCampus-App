@@ -26,6 +26,7 @@ import {
   Modal,
   ActivityIndicator,
   AppState,
+  BackHandler,
   Dimensions,
   Alert,
   Share,
@@ -4715,19 +4716,18 @@ export const RenderStudentTest = ({
           return;
         }
       }
-      if (isWeb) {
-        try {
-          await webCameraRef.current?.start();
-        } catch (error: any) {
-          Toast.show({
-            type: 'error',
-            text1: 'Camera Required',
-            text2:
-              error?.message ||
-              'Camera access is needed to proctor this assessment.',
-          });
-          return;
-        }
+    } else {
+      try {
+        await webCameraRef.current?.start();
+      } catch (error: any) {
+        Toast.show({
+          type: 'error',
+          text1: 'Camera Required',
+          text2:
+            error?.message ||
+            'Camera access is needed to proctor this assessment.',
+        });
+        return;
       }
     }
     try {
@@ -5273,6 +5273,101 @@ export const RenderStudentTest = ({
       finalSubmitRef.current(true);
     }
   }, [cheatingCount]);
+  useEffect(() => {
+    if (!isTestLive || isWeb) return;
+    const backSubscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        if (submitLockRef.current) return true;
+        interruptionsRef.current.push({
+          at: new Date().toISOString(),
+          seconds: 0,
+          kind: 'left',
+          counted: true,
+        });
+        setCheatingCount(count => count + 1);
+        Toast.show({
+          type: 'error',
+          text1: 'Navigation blocked',
+          text2: 'Stay in the assessment. This attempt was recorded.',
+        });
+        return true;
+      },
+    );
+    return () => backSubscription.remove();
+  }, [isTestLive, isWeb]);
+  useEffect(() => {
+    if (!isTestLive || isWeb) return;
+    const unsubscribe = navigation.addListener(
+      'beforeRemove',
+      (event: any) => {
+        if (submitLockRef.current) return;
+        event.preventDefault();
+        interruptionsRef.current.push({
+          at: new Date().toISOString(),
+          seconds: 0,
+          kind: 'left',
+          counted: true,
+        });
+        setCheatingCount(count => count + 1);
+        Alert.alert(
+          'Leave assessment?',
+          'Leaving the test screen is recorded as a proctoring violation.',
+        );
+      },
+    );
+    return unsubscribe;
+  }, [isTestLive, isWeb, navigation]);
+  useEffect(() => {
+    if (!isTestLive || !isWeb) return;
+    const documentObject = (globalThis as any).document;
+    if (!documentObject) return;
+
+    const leaveStarted = () => {
+      if (submitLockRef.current || leftAtRef.current !== null) return;
+      leftAtRef.current = Date.now();
+      reachedBackgroundRef.current = true;
+    };
+    const leaveEnded = () => {
+      if (leftAtRef.current === null) return;
+      const awayMs = Date.now() - leftAtRef.current;
+      leftAtRef.current = null;
+      reachedBackgroundRef.current = false;
+      interruptionsRef.current.push({
+        at: new Date().toISOString(),
+        seconds: Math.round(awayMs / 1000),
+        kind: awayMs < BRIEF_INTERRUPTION_MS ? 'brief' : 'left',
+        counted: awayMs >= BRIEF_INTERRUPTION_MS,
+      });
+      if (awayMs > MAX_AWAY_MS) {
+        Toast.show({
+          type: 'info',
+          text1: 'Test submitted',
+          text2: 'You left the assessment for too long.',
+        });
+        finalSubmitRef.current(true);
+      } else if (awayMs >= BRIEF_INTERRUPTION_MS) {
+        setCheatingCount(count => count + 1);
+        setAwayNotice({ seconds: Math.round(awayMs / 1000) });
+        setTimeout(() => takeSnapshotRef.current('return'), 2000);
+      }
+    };
+    const onVisibilityChange = () => {
+      if (documentObject.hidden) leaveStarted();
+      else leaveEnded();
+    };
+    const onWindowBlur = () => leaveStarted();
+    const onWindowFocus = () => leaveEnded();
+
+    documentObject.addEventListener('visibilitychange', onVisibilityChange);
+    (globalThis as any).window?.addEventListener('blur', onWindowBlur);
+    (globalThis as any).window?.addEventListener('focus', onWindowFocus);
+    return () => {
+      documentObject.removeEventListener('visibilitychange', onVisibilityChange);
+      (globalThis as any).window?.removeEventListener('blur', onWindowBlur);
+      (globalThis as any).window?.removeEventListener('focus', onWindowFocus);
+    };
+  }, [isTestLive, isWeb]);
   useEffect(() => {
     if ((!hasTimeLimit && !assessmentDeadline) || !isTestLive) return;
     const tick = () => {
