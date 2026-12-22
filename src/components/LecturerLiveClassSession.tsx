@@ -188,6 +188,7 @@ export const LecturerLiveClassSession = ({
   // ---- Socket events --------------------------------------------------------
   useEffect(() => {
     if (!socket) return;
+    if (joined) socket.emit('get_attendee_list', { lectureId: lecture.id });
     const handlers: Record<string, (data: any) => void> = {
       student_waved_received: (data: { uid: string; firstname: string; profilePic: string }) =>
         setWavers(prev => (prev.some(w => w.uid === data.uid) ? prev : [...prev, data])),
@@ -195,7 +196,14 @@ export const LecturerLiveClassSession = ({
         setMessages(prev => [...prev, msg]);
         if (!chatVisibleRef.current && msg.userId !== user?.uid) setUnreadCount(c => c + 1);
       },
-      update_attendee_list: (list: User[]) => setCurrentAttendees(list),
+      update_attendee_list: (list: User[]) => {
+        if (!Array.isArray(list)) return;
+        const unique = new Map<string, User>();
+        list.forEach((attendee) => {
+          if (attendee?.uid) unique.set(attendee.uid, attendee);
+        });
+        setCurrentAttendees(Array.from(unique.values()));
+      },
       share_transcription_chunk: (data: { speakerLabel: string; text: string }) =>
         appendTranscriptionText(data.speakerLabel, data.text),
       mic_permission_granted_received: ({ targetUid }: { targetUid: string }) => {
@@ -216,7 +224,7 @@ export const LecturerLiveClassSession = ({
     return () => {
       Object.entries(handlers).forEach(([evt, fn]) => socket.off(evt, fn));
     };
-  }, [socket, user?.uid, appendTranscriptionText]);
+  }, [socket, joined, lecture.id, user?.uid, appendTranscriptionText]);
 
   useEffect(() => {
     const timer = setInterval(() => setElapsedTime(formatElapsed(startedAtRef.current)), 1000);

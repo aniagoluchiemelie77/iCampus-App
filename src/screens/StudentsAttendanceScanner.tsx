@@ -31,7 +31,6 @@ import BleManager from 'react-native-ble-manager';
 import { useAppSelector } from '../hooks/hooks';
 import { SocketContext } from '../hooks/useSocket';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { SERVICE_UUID } from '../config/environment';
 import { StackScreenProps } from '@react-navigation/stack';
 import { RootStackParamList } from '../../App';
 import { formatTime } from '../utils/durationFormatter';
@@ -58,8 +57,8 @@ import {
 const MAX_LOCAL_FACE_REJECTIONS = 2;
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 const CIRCLE_SIZE = Math.min(SCREEN_WIDTH - 32 - 52, 250);
-const SEARCH_SECONDS = 120;
-const SCAN_BURST_SECONDS = 10;
+const SEARCH_SECONDS = 180;
+const SCAN_BURST_SECONDS = 12;
 const SUBMIT_TIMEOUT_MS = 20000;
 // Rotating beacon names change every 30s; keep the most recent few.
 const MAX_HEARD_CODES = 8;
@@ -284,7 +283,10 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
   // ---- Bluetooth -----------------------------------------------------------
   const scanBurst = () =>
     BleManager.scan({
-      serviceUUIDs: [SERVICE_UUID],
+      // Scan all nearby BLE advertisements as a fallback. Some Android
+      // peripheral implementations do not expose/retain the service UUID in
+      // the advertisement even though the local device name is broadcast.
+      serviceUUIDs: [],
       seconds: SCAN_BURST_SECONDS,
       // The rotating beacon changes its name on the same device, so keep
       // receiving adverts from devices already seen.

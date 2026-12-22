@@ -846,6 +846,7 @@ const CreateAssignmentModal = ({
                   open={open}
                   date={date}
                   mode="datetime"
+                  locale="en"
                   minimumDate={new Date()}
                   onConfirm={datei => {
                     setOpen(false);
@@ -3276,6 +3277,10 @@ const prettyDate = (date: string) =>
   moment(date, 'YYYY-MM-DD').isValid()
     ? moment(date, 'YYYY-MM-DD').format('ddd, D MMM YYYY')
     : '';
+const prettyTime = (time: string) =>
+  moment(time, 'HH:mm').isValid()
+    ? moment(time, 'HH:mm').format('h:mm A')
+    : time;
 
 export const RenderScheduleLecture = ({
   course,
@@ -3374,8 +3379,8 @@ export const RenderScheduleLecture = ({
   const weekday = moment(form.date, 'YYYY-MM-DD').format('dddd');
   const summary =
     repeatWeeks > 1
-      ? `Every ${weekday}, ${form.startTime}–${form.endTime}, for ${repeatWeeks} weeks`
-      : `${prettyDate(form.date)}, ${form.startTime}–${form.endTime}`;
+      ? `Every ${weekday}, ${prettyTime(form.startTime)}–${prettyTime(form.endTime)}, for ${repeatWeeks} weeks`
+      : `${prettyDate(form.date)}, ${prettyTime(form.startTime)}–${prettyTime(form.endTime)}`;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -3462,13 +3467,13 @@ export const RenderScheduleLecture = ({
             <PickerTile
               icon="schedule"
               label="Starts"
-              value={form.startTime}
+              value={prettyTime(form.startTime)}
               onPress={() => showPicker('startTime')}
             />
             <PickerTile
               icon="schedule"
               label="Ends"
-              value={form.endTime}
+              value={prettyTime(form.endTime)}
               onPress={() => showPicker('endTime')}
             />
           </View>
@@ -3680,7 +3685,7 @@ export const RenderScheduleLecture = ({
             )}
             mode={pickerMode === 'date' ? 'date' : 'time'}
             minimumDate={pickerMode === 'date' ? new Date() : undefined}
-            is24Hour={true}
+            is24Hour={false}
             display="default"
             onChange={handleConfirm}
           />
@@ -3997,13 +4002,13 @@ export const QuickPublicMeeting = ({
             <PickerTile
               icon="schedule"
               label="Starts"
-              value={form.startTime}
+              value={prettyTime(form.startTime)}
               onPress={() => showPicker('startTime')}
             />
             <PickerTile
               icon="schedule"
               label="Ends"
-              value={form.endTime}
+              value={prettyTime(form.endTime)}
               onPress={() => showPicker('endTime')}
             />
           </View>
@@ -4061,7 +4066,7 @@ export const QuickPublicMeeting = ({
             </Text>
             <Text style={[lectureFormUi.successText, { color: colors.text }]}>
               {form.topicName.trim()} · {prettyDate(form.date)},{' '}
-              {form.startTime}–{form.endTime}
+              {prettyTime(form.startTime)}–{prettyTime(form.endTime)}
             </Text>
             <View
               style={[
@@ -4132,23 +4137,58 @@ export const QuickPublicMeeting = ({
           </View>
         </View>
       </Modal>
-      {pickerMode && (
-        <DateTimePicker
-          value={pickerValueFrom(
-            form.date,
-            pickerMode === 'date'
-              ? undefined
-              : pickerMode === 'startTime'
-                ? form.startTime
-                : form.endTime,
-          )}
-          mode={pickerMode === 'date' ? 'date' : 'time'}
-          minimumDate={pickerMode === 'date' ? new Date() : undefined}
-          is24Hour={true}
-          display="default"
-          onChange={handleConfirm}
-        />
-      )}
+      {pickerMode &&
+        (Platform.OS === 'web' ? (
+          <WebDateTimePickerModal
+            visible
+            title={
+              pickerMode === 'date'
+                ? 'Choose class date'
+                : pickerMode === 'startTime'
+                  ? 'Choose class start time'
+                  : 'Choose class end time'
+            }
+            type={pickerMode === 'date' ? 'date' : 'time'}
+            value={
+              pickerMode === 'date'
+                ? form.date
+                : pickerMode === 'startTime'
+                  ? form.startTime
+                  : form.endTime
+            }
+            min={
+              pickerMode === 'date' ? moment().format('YYYY-MM-DD') : undefined
+            }
+            colors={colors}
+            onChange={value => {
+              if (!value) return;
+              if (pickerMode === 'date') {
+                setForm(prev => ({ ...prev, date: value }));
+              } else if (pickerMode === 'startTime') {
+                setForm(prev => ({ ...prev, startTime: value }));
+              } else {
+                setForm(prev => ({ ...prev, endTime: value }));
+              }
+            }}
+            onClose={hidePicker}
+          />
+        ) : (
+          <DateTimePicker
+            value={pickerValueFrom(
+              form.date,
+              pickerMode === 'date'
+                ? undefined
+                : pickerMode === 'startTime'
+                  ? form.startTime
+                  : form.endTime,
+            )}
+            mode={pickerMode === 'date' ? 'date' : 'time'}
+            minimumDate={pickerMode === 'date' ? new Date() : undefined}
+            is24Hour={false}
+            display="default"
+            onChange={handleConfirm}
+          />
+        ))}
     </View>
   );
 };

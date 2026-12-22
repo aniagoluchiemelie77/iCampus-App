@@ -427,7 +427,7 @@ export const CreateAssessmentScreen = ({ route, navigation }: Props) => {
           label={label}
           value={
             value
-              ? moment(value).format(mode === 'date' ? 'ddd, D MMM' : 'HH:mm')
+              ? moment(value).format(mode === 'date' ? 'ddd, D MMM' : 'h:mm A')
               : null
           }
           onPress={() => setPicker({ target, mode })}
@@ -1175,7 +1175,7 @@ export const CreateAssessmentScreen = ({ route, navigation }: Props) => {
         <DateTimePicker
           value={pickerValue()}
           mode={picker.mode}
-          is24Hour
+          is24Hour={false}
           display="default"
           minimumDate={picker.mode === 'date' ? new Date() : undefined}
           onChange={onPickerChange}

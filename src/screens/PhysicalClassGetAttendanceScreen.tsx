@@ -110,6 +110,7 @@ export const PhysicalAttendanceManager = ({ route, navigation }: Props) => {
     stopBeacon();
     try {
       NativeProperty.setName(currentBeaconName());
+      NativeProperty.addService(SERVICE_UUID, true);
       await NativeProperty.start();
     } catch (error) {
       console.warn('BLE beacon rotation failed:', error);

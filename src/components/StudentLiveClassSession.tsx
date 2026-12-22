@@ -165,6 +165,7 @@ export const StudentLiveClassSession = ({
   // ---- Socket events --------------------------------------------------------
   useEffect(() => {
     if (!socket) return;
+    if (joined) socket.emit('get_attendee_list', { lectureId: lecture.id });
     const handlers: Record<string, (data: any) => void> = {
       live_stream_started: ({ startedAt }) => {
         startedAtRef.current = toMillis(startedAt) ?? startedAtRef.current;
@@ -203,7 +204,14 @@ export const StudentLiveClassSession = ({
         }
       },
       active_speaker_changed_received: ({ firstname }) => setSpeakerName(firstname),
-      update_attendee_list: (list: User[]) => setCurrentAttendees(list),
+      update_attendee_list: (list: User[]) => {
+        if (!Array.isArray(list)) return;
+        const unique = new Map<string, User>();
+        list.forEach((attendee) => {
+          if (attendee?.uid) unique.set(attendee.uid, attendee);
+        });
+        setCurrentAttendees(Array.from(unique.values()));
+      },
       share_transcription_chunk: (data: { speakerLabel: string; text: string }) =>
         appendTranscriptionText(data.speakerLabel, data.text),
       guest_removed: () => {
@@ -216,7 +224,7 @@ export const StudentLiveClassSession = ({
     return () => {
       Object.entries(handlers).forEach(([evt, fn]) => socket.off(evt, fn));
     };
-  }, [socket, user.uid, isGuest, appendTranscriptionText, endLiveClass, navigation]);
+  }, [socket, joined, lecture.id, user.uid, isGuest, appendTranscriptionText, endLiveClass, navigation]);
 
   useEffect(() => {
     const timer = setInterval(() => setElapsedTime(formatElapsed(startedAtRef.current)), 1000);

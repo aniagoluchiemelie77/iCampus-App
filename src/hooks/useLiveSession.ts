@@ -111,6 +111,8 @@ export const useLiveSession = (
     if (!socket || (!user?.uid && !guestToken) || !lectureId) return;
 
     const join = async () => {
+      if ((join as any)._inFlight) return;
+      (join as any)._inFlight = true;
       setIsConnected(true);
       try {
         const ack = await socket.timeout(10000).emitWithAck(
@@ -136,12 +138,17 @@ export const useLiveSession = (
           isHost: !!ack?.isHost,
           error: ack?.ok ? null : ack?.message || 'Could not join session.',
         });
+        if (ack?.ok) {
+          socket.emit('get_attendee_list', { lectureId });
+        }
       } catch {
         setJoinState(prev => ({
           ...prev,
           joined: false,
           error: 'The live server did not respond. Retrying…',
         }));
+      } finally {
+        (join as any)._inFlight = false;
       }
     };
     const handleDisconnect = () => {
