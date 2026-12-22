@@ -2155,6 +2155,7 @@ export const saveCourseMaterial = async (
     file: { uri: string; name: string; type?: string };
   },
   signal?: AbortSignal,
+  onProgress?: (progress: number) => void,
 ): Promise<{ success: boolean; message?: string; error?: string }> => {
   try {
     const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
@@ -2206,6 +2207,13 @@ export const saveCourseMaterial = async (
           );
         xhr.onabort = () =>
           finish(() => reject(new Error('Request cancelled.')));
+        xhr.upload.onprogress = event => {
+          if (event.lengthComputable) {
+            onProgress?.(
+              Math.max(10, Math.min(90, Math.round((event.loaded / event.total) * 80))),
+            );
+          }
+        };
 
         if (signal?.aborted) {
           abort();

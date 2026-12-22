@@ -27,7 +27,13 @@ export const useMediaPicker = () => {
     try {
       const [result] = await pick({ type: [types.allFiles] });
       const name = result.name || 'document';
-      return { uri: result.uri, type: mimeFromUri(name, 'file'), name };
+      return {
+        uri: result.uri,
+        type: result.type || mimeFromUri(name, 'file'),
+        mimeType: result.type || mimeFromUri(name, 'file'),
+        name,
+        size: result.size || 0,
+      };
     } catch (err: any) {
       if (!(isErrorWithCode(err) && err.code === errorCodes.OPERATION_CANCELED)) {
         Toast.show({ type: 'error', text1: 'Document Error', text2: 'Selection failed.' });

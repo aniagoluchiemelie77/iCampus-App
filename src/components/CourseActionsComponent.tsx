@@ -1745,6 +1745,7 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
   const [uploadTitleInput, setUploadTitleInput] = useState('');
   const [selectedFile, setSelectedFile] = useState<any>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const uploadAbortRef = useRef<AbortController | null>(null);
   const [actionProgress, setActionProgress] = useState<{
     action: string;
     status: string;
@@ -1808,6 +1809,25 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
     try {
       const fileData = await pickDocument();
       if (fileData) {
+        const maxSize = 15 * 1024 * 1024;
+        if (fileData.size && fileData.size > maxSize) {
+          Toast.show({
+            type: 'error',
+            text1: 'File Too Large',
+            text2: 'Choose a course material smaller than 15 MB.',
+          });
+          return;
+        }
+        const allowedExtension =
+          /\.(pdf|doc|docx|ppt|pptx|xls|xlsx|txt|csv|jpe?g|png|webp|heic|heif)$/i;
+        if (!allowedExtension.test(fileData.name || '')) {
+          Toast.show({
+            type: 'error',
+            text1: 'Unsupported File',
+            text2: 'Upload PDF, Office, text, CSV, or image files.',
+          });
+          return;
+        }
         setSelectedFile(fileData);
         setUploadTitleInput(fileData.name?.replace(/\.[^/.]+$/, '') || '');
         setIsUploadModalVisible(true);
@@ -1825,8 +1845,18 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
     }
   };
   const handleConfirmUpload = async () => {
-    if (!selectedFile) return;
+    if (!selectedFile || isUploading) return;
+    if (!uploadTitleInput.trim()) {
+      Toast.show({
+        type: 'error',
+        text1: 'Title Required',
+        text2: 'Enter a title before uploading.',
+      });
+      return;
+    }
 
+    const uploadController = new AbortController();
+    uploadAbortRef.current = uploadController;
     setActionProgress({
       action: 'Uploading course material',
       status: 'Preparing your file...',
@@ -1840,18 +1870,31 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
         status: 'Uploading file and saving course material...',
         progress: 55,
       });
-      const apiResult = await saveCourseMaterial(course.courseId, {
-        resourceTitle:
-          uploadTitleInput.trim() || selectedFile.name || 'Untitled Document',
-        file: {
-          uri: selectedFile.uri,
-          name: selectedFile.name || 'course-material',
-          type:
-            selectedFile.type ||
-            selectedFile.mimeType ||
-            'application/octet-stream',
+      const apiResult = await saveCourseMaterial(
+        course.courseId,
+        {
+          resourceTitle:
+            uploadTitleInput.trim() ||
+            selectedFile.name ||
+            'Untitled Document',
+          file: {
+            uri: selectedFile.uri,
+            name: selectedFile.name || 'course-material',
+            type:
+              selectedFile.type ||
+              selectedFile.mimeType ||
+              'application/octet-stream',
+          },
         },
-      });
+        uploadController.signal,
+        progress => {
+          setActionProgress({
+            action: 'Uploading course material',
+            status: 'Uploading file and saving course material...',
+            progress,
+          });
+        },
+      );
       if (apiResult.success) {
         Toast.show({
           type: 'success',
@@ -1876,6 +1919,10 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
         throw new Error(apiResult.error || 'Backend synchronization failed.');
       }
     } catch (err: any) {
+      if (uploadController.signal.aborted) {
+        setActionProgress(null);
+        return;
+      }
       setActionProgress(null);
       Toast.show({
         type: 'error',
@@ -1883,6 +1930,7 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
         text2: err?.message || 'Please try again later.',
       });
     } finally {
+      uploadAbortRef.current = null;
       setIsUploading(false);
       if (!completed) setActionProgress(null);
     }
@@ -2246,13 +2294,17 @@ export const RenderMaterials: React.FC<RenderMaterialsProps> = ({
                   CourseActionStyles.cancelBtn,
                 ]}
                 onPress={() => {
-                  if (!isUploading) {
+                  if (isUploading) {
+                    uploadAbortRef.current?.abort();
+                  } else {
                     setIsUploadModalVisible(false);
                     setSelectedFile(null);
                   }
                 }}
               >
-                <Text style={CourseActionStyles.cancelBtnText}>Cancel</Text>
+                <Text style={CourseActionStyles.cancelBtnText}>
+                  {isUploading ? 'Cancel Upload' : 'Cancel'}
+                </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
