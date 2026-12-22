@@ -68,10 +68,14 @@ export const FlutterwavePaySheet = ({
   const [intent, setIntent] = useState<PaymentIntent | null>(null);
   const [message, setMessage] = useState('');
   const pending = useRef<{ txRef: string; transactionId: string } | null>(null);
+  const visibleRef = useRef(visible);
+  const loadGeneration = useRef(0);
   const requestKey = request ? JSON.stringify(request) : '';
+  visibleRef.current = visible;
 
   const loadIntent = useCallback(async () => {
     if (!request) return;
+    const generation = ++loadGeneration.current;
     if (!getFlutterwavePublicKey()) {
       setPhase('error');
       setMessage("Payments aren't set up yet. Please try again later.");
@@ -80,6 +84,7 @@ export const FlutterwavePaySheet = ({
     setPhase('pricing');
     setIntent(null);
     const res = await createPaymentIntentAPI(request);
+    if (!visibleRef.current || generation !== loadGeneration.current) return;
     if (res.success) {
       setIntent(res);
       setPhase('ready');
@@ -94,6 +99,9 @@ export const FlutterwavePaySheet = ({
     if (visible) {
       pending.current = null;
       loadIntent();
+    } else {
+      loadGeneration.current++;
+      pending.current = null;
     }
   }, [visible, loadIntent]);
 
@@ -107,6 +115,21 @@ export const FlutterwavePaySheet = ({
         pending.current = null;
         onPaid(res);
         return;
+      }
+      const responseMessage = String(res.message || '');
+      const retryable =
+        res.status === 400 &&
+        /has not completed|not completed|pending/i.test(responseMessage);
+      if (
+        retryable ||
+        (res.status === 409 &&
+          res.code !== 'REFUNDED' &&
+          !/refund|sold out|could not complete|no longer supported/i.test(
+            responseMessage,
+          ))
+      ) {
+        await wait(1500 * (attempt + 1));
+        continue;
       }
       // 4xx: the server checked and refused (refunded, mismatch, ...).
       if (res.status && res.status < 500) {
@@ -123,7 +146,17 @@ export const FlutterwavePaySheet = ({
   const handleRedirect = useCallback(
     (data: { status: string; transaction_id?: string; tx_ref: string }) => {
       if (data.status === 'successful' && data.transaction_id) {
-        pending.current = { txRef: data.tx_ref, transactionId: String(data.transaction_id) };
+        if (!intent || data.tx_ref !== intent.txRef) {
+          setPhase('error');
+          setMessage(
+            'The payment reference did not match this purchase. No order was completed.',
+          );
+          return;
+        }
+        pending.current = {
+          txRef: data.tx_ref,
+          transactionId: String(data.transaction_id),
+        };
         confirm();
       } else {
         Toast.show({ type: 'info', text1: 'Payment cancelled' });
@@ -131,7 +164,7 @@ export const FlutterwavePaySheet = ({
         loadIntent();
       }
     },
-    [confirm, loadIntent],
+    [confirm, intent, loadIntent],
   );
 
   const busy = phase === 'confirming';

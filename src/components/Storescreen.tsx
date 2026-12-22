@@ -92,6 +92,7 @@ export const StoreScreen = ({ isActive = true }: { isActive?: boolean } = {}) =>
   const [isFetchingMore, setIsFetchingMore] = useState(false);
   const isFetchingMoreRef = useRef(false);
   const previousSearchQueryRef = useRef('');
+  const latestCatalogQueryRef = useRef<Record<string, string>>({});
   const [selectedTab, setSelectedTab] = useState('All');
   const { syncCatalogToDatabase, syncUsersToDatabase } = useAppDataContext();
   // Sent with every request so the server can hide listings whose seller
@@ -134,6 +135,8 @@ export const StoreScreen = ({ isActive = true }: { isActive?: boolean } = {}) =>
     query: string,
     isRefresh = false,
   ) => {
+    const requestKey = `${tab}|${query}`;
+    latestCatalogQueryRef.current[tab] = requestKey;
     if (!isRefresh && query === '' && tabData[tab]?.products.length > 0) {
       return;
     }
@@ -151,7 +154,10 @@ export const StoreScreen = ({ isActive = true }: { isActive?: boolean } = {}) =>
         ...locationParams(),
       });
 
-      if (result.success) {
+      if (
+        result.success &&
+        latestCatalogQueryRef.current[tab] === requestKey
+      ) {
         setTabData(prev => ({
           ...prev,
           [tab]: {

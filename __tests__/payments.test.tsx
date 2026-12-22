@@ -45,6 +45,21 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
     mockStorage[k] = v;
   },
 }));
+jest.mock('@react-navigation/native', () => ({
+  CommonActions: { reset: jest.fn() },
+  useNavigation: () => ({ navigate: jest.fn(), reset: jest.fn() }),
+}));
+jest.mock('../src/utils/UserTransactionsHelpers', () => ({
+  symbolForCurrency: (currency: string) =>
+    ({ NGN: '₦', GHS: 'GH₵', USD: '$' } as any)[currency] || currency,
+  currencyMap: {
+    Nigeria: { code: 'NGN', symbol: '₦' },
+    Ghana: { code: 'GHS', symbol: 'GH₵' },
+  },
+  fetchRateByCurrency: async (currency: string) => ({
+    rate: currency === 'GHS' ? 15 : currency === 'NGN' ? 1500 : 1,
+  }),
+}));
 jest.mock('axios', () => ({
   get: async () => ({ data: { conversion_rates: { USD: 1, NGN: 1500, GHS: 15 } } }),
 }));
@@ -134,6 +149,23 @@ it('shows the server refusal instead of succeeding', async () => {
   });
   expect(onPaid).not.toHaveBeenCalled();
   expect(texts(tree)).toContain('Sold out. Your payment is being refunded.');
+});
+
+it('does not confirm a successful redirect whose reference mismatches the intent', async () => {
+  mockCreate.mockResolvedValue(intent);
+  const { tree, onPaid } = mountSheet();
+  await act(async () => { await flush(); });
+  await act(async () => {
+    mockFlw.onRedirect({
+      status: 'successful',
+      transaction_id: '9003',
+      tx_ref: 'ICP-EXC-OTHER',
+    });
+    await flush();
+  });
+  expect(mockConfirm).not.toHaveBeenCalled();
+  expect(onPaid).not.toHaveBeenCalled();
+  expect(texts(tree).join(' ')).toMatch(/reference did not match/);
 });
 
 it('without the public key it says payments are not set up and asks nothing', async () => {
