@@ -140,3 +140,8 @@ module.exports = mergeConfig(getDefaultConfig(__dirname), config);
 //npx eas-cli@latest build --profile production
 //npx eas-cli build --platform ios --profile preview
 //npx eas-cli build --platform android --profile production --clear-cache
+//TODO: Check and fix seating for icon navbar in homescreen, to sit above android button bar. Also check for ios. Check for other screens too. Check for landscape mode. Check for tablets. Check for foldables. Check for web. Check for all screen sizes and orientations.
+//TODO: Check and fix issue of weird minimized view of app logo on android, ios and when app is loading
+//TODO: Add emojis button to live class session admin message bar.
+//TODO: Check and fix pay button for flutterwave not clicking and sending payment API request to backend.
+//TODO: Try to fix phone number input field in checkout screen, and find out why user must enter country code with sign
