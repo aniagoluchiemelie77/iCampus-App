@@ -142,6 +142,11 @@ module.exports = mergeConfig(getDefaultConfig(__dirname), config);
 //npx eas-cli build --platform android --profile production --clear-cache
 //TODO: Check and fix seating for icon navbar in homescreen, to sit above android button bar. Also check for ios. Check for other screens too. Check for landscape mode. Check for tablets. Check for foldables. Check for web. Check for all screen sizes and orientations.
 //TODO: Check and fix issue of weird minimized view of app logo on android, ios and when app is loading
-//TODO: Add emojis button to live class session admin message bar.
+//TODO: Add emojis button to live class session host message bar.
 //TODO: Check and fix pay button for flutterwave not clicking and sending payment API request to backend.
 //TODO: Try to fix phone number input field in checkout screen, and find out why user must enter country code with sign
+//TODO: Add more germini models, specifically lower 2.0s for facial identification and proctoring
+//TODO: Check and fix why extracted test questions doesn't delete on press of the delete button before publish.
+//TODO: In the test, submission should happen automatcally when time is up, but if in any case submission doesnt occur, in the modal there should be a return to home button, to prevent endless retry submission loop
+//TODO: After the test, the lecturer should be able to see that particular test's results and analysis and a list of students who didnt submit, missed or had their tests flagged.
+//TODO: Physical classes are still opening in the live class session screen on first click, I think for instiutional live class sessions, entry should be allowed by lectures.lectureType === 'Online'

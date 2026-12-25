@@ -342,43 +342,74 @@ const MessageBubble = React.memo(
     );
   },
 );
-const ChatInput = ({ text, onChangeText, onSend, colors }: any) => (
-  <KeyboardAvoidingView
-    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-  >
-    <View
-      style={[
-        styles.chatInputRow,
-        {
-          backgroundColor: colors.background,
-          borderColor: colors.border + '80',
-        },
-      ]}
+const EMOJIS = ['😀','😂','😍','👍','👏','🎉','🙏','❤️','😊','🔥','👋','✅'];
+const ChatInput = ({ text, onChangeText, onSend, colors }: any) => {
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <TextInput
-        placeholder="Type a message..."
-        value={text}
-        onChangeText={onChangeText}
-        placeholderTextColor={colors.inputTextHolder}
-        style={[styles.chatInput, { color: colors.text }]}
-        onSubmitEditing={onSend}
-      />
-      <TouchableOpacity
-        onPress={onSend}
-        disabled={!text.trim()}
-        style={styles.sendBtn}
-        accessibilityRole="button"
-        accessibilityLabel="Send message"
+      {emojiOpen && (
+        <View style={[styles.emojiRow, { backgroundColor: colors.backgroundSecondary, borderColor: colors.border }]}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            {EMOJIS.map(emoji => (
+              <TouchableOpacity
+                key={emoji}
+                onPress={() => {
+                  onChangeText(`${text}${emoji}`);
+                  setEmojiOpen(false);
+                }}
+                style={styles.emojiButton}
+                accessibilityLabel={`Insert ${emoji}`}
+              >
+                <Text style={styles.emojiText}>{emoji}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      )}
+      <View
+        style={[
+          styles.chatInputRow,
+          {
+            backgroundColor: colors.background,
+            borderColor: colors.border + '80',
+          },
+        ]}
       >
-        <MaterialIcons
-          name="send"
-          color={text.trim() ? colors.primary : colors.text}
-          size={20}
+        <TouchableOpacity
+          onPress={() => setEmojiOpen(open => !open)}
+          style={styles.emojiToggle}
+          accessibilityRole="button"
+          accessibilityLabel="Choose emoji"
+        >
+          <Text style={styles.emojiToggleText}>😊</Text>
+        </TouchableOpacity>
+        <TextInput
+          placeholder="Type a message..."
+          value={text}
+          onChangeText={onChangeText}
+          placeholderTextColor={colors.inputTextHolder}
+          style={[styles.chatInput, { color: colors.text }]}
+          onSubmitEditing={onSend}
         />
-      </TouchableOpacity>
-    </View>
-  </KeyboardAvoidingView>
-);
+        <TouchableOpacity
+          onPress={onSend}
+          disabled={!text.trim()}
+          style={styles.sendBtn}
+          accessibilityRole="button"
+          accessibilityLabel="Send message"
+        >
+          <MaterialIcons
+            name="send"
+            color={text.trim() ? colors.primary : colors.text}
+            size={20}
+          />
+        </TouchableOpacity>
+      </View>
+    </KeyboardAvoidingView>
+  );
+};
 const AttendeeRow = React.memo(({ student, isWaving, colors }: any) => (
   <View style={styles.studentRow}>
     <UserAvatar
@@ -773,6 +804,27 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     marginTop: 8,
   },
+  emojiToggle: {
+    width: 38,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emojiToggleText: { fontSize: 20 },
+  emojiRow: {
+    height: 52,
+    borderWidth: 1,
+    borderRadius: 14,
+    marginTop: 8,
+    overflow: 'hidden',
+  },
+  emojiButton: {
+    width: 46,
+    height: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emojiText: { fontSize: 22 },
   chatInput: {
     flex: 1,
     height: 48,

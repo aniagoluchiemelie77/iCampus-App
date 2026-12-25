@@ -1,6 +1,6 @@
 import { NavigationContainer } from '@react-navigation/native';
 import React, { useEffect, useState } from 'react';
-import { Platform, UIManager, View, Image, StyleSheet, Text, TouchableOpacity } from 'react-native';
+import { Platform, UIManager, View, StyleSheet, Text, TouchableOpacity } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { store } from './src/context/store.ts';
 import { Provider } from 'react-redux';
@@ -18,6 +18,7 @@ import type {
   Product,
 } from './src/types/firebase';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { LogoSizeable } from './src/assets/images/Logo';
 const linking = {
   prefixes: [
     'https://useicampus.io',
@@ -383,13 +384,7 @@ function MainApp() {
   if (isInitializing) {
     return (
       <View style={styles.splashContainer}>
-        <Image
-          source={{
-            uri: 'https://res.cloudinary.com/dbdw3zftx/image/upload/v1759354003/Black_And_White_King_Logo_ydy68f.png',
-          }}
-          style={styles.logo}
-          resizeMode="contain"
-        />
+        <LogoSizeable width={180} height={180} color={PRIMARY_COLOR} />
       </View>
     );
   }
@@ -752,11 +747,11 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: PRIMARY_COLOR,
+    backgroundColor: '#fff',
   },
   logo: {
-    width: '100%',
-    height: '100%',
+    width: 180,
+    height: 180,
   },
   crashContainer: {
     flex: 1,

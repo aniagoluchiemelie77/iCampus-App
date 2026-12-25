@@ -440,7 +440,7 @@ export const CheckoutScreen = () => {
               value={phoneNumber}
               onChangeText={handlePhoneChange}
               keyboardType="phone-pad"
-              placeholder="+234..."
+              placeholder={phoneNumber.startsWith('+') ? phoneNumber : '+234...'}
               placeholderTextColor={colors.text + '80'}
             />
             {!isPhoneValid && phoneNumber.length > 0 && (

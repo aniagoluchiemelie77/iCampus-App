@@ -273,6 +273,10 @@ export const LiveClassSessionHost = ({
     if (!lecture || !user?.uid) return false;
     const isOpenMeeting =
       !lecture.courseId && lecture.allowExternalGuests !== true;
+    const isInstitutionalOnline =
+      !!lecture.courseId && lecture.lectureType === 'Online';
+    const isInstitutionalClass = !!lecture.courseId;
+    if (isInstitutionalClass && !isInstitutionalOnline) return false;
     return (
       (isGuest ||
         isHost ||

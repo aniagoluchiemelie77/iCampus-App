@@ -41,7 +41,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
             // Add a logo or iCash icon in the center if you want
             let logo = UIImageView(image: UIImage(named: "1024")) 
             logo.contentMode = .scaleAspectFit
-            logo.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+            logo.frame = CGRect(x: 0, y: 0, width: 120, height: 120)
             logo.center = blurView!.center
             blurView?.contentView.addSubview(logo)
 

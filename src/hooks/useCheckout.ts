@@ -18,9 +18,20 @@ interface CheckoutScreenParams {
 }
 
 export const useCheckout = (params: CheckoutScreenParams, currentUser: any, allProducts: any[]) => {
-  const [phoneNumber, setPhoneNumber] = useState(currentUser?.phoneNumbers?.[0]?.number || '');
+  const countryDialCodes: Record<string, string> = {
+    Nigeria: '234', NG: '234',
+    Ghana: '233', GH: '233',
+    Kenya: '254', KE: '254',
+    'South Africa': '27', ZA: '27',
+  };
+  const country = currentUser?.country || 'Nigeria';
+  const existingPhone = currentUser?.phoneNumbers?.[0]?.number || '';
+  const defaultPhone =
+    existingPhone ||
+    (countryDialCodes[country] ? `+${countryDialCodes[country]} ` : '');
+  const [phoneNumber, setPhoneNumber] = useState(defaultPhone);
   const [formattedValue, setFormattedValue] = useState(
-      currentUser?.phoneNumbers?.[0]?.number || '',
+      defaultPhone,
     );
   const [isPhoneValid, setIsPhoneValid] = useState(
       !!currentUser?.phoneNumbers?.[0]?.number,
@@ -122,8 +133,18 @@ const transactionalFinances = useMemo(() => {
     const handlePhoneChange = useCallback(
         (text: string) => {
           setPhoneNumber(text);
-          const country = currentUser?.country || 'NG';
-          const phoneNumberObj = parsePhoneNumberFromString(text, country as any);
+          const countryName = currentUser?.country || 'Nigeria';
+          const countryCode =
+            countryName === 'Nigeria' || countryName === 'NG'
+              ? 'NG'
+              : countryName === 'Ghana' || countryName === 'GH'
+                ? 'GH'
+                : countryName === 'Kenya' || countryName === 'KE'
+                  ? 'KE'
+                  : countryName === 'South Africa' || countryName === 'ZA'
+                    ? 'ZA'
+                    : countryName;
+          const phoneNumberObj = parsePhoneNumberFromString(text, countryCode as any);
           if (phoneNumberObj) {
             const isValid = phoneNumberObj.isValid();
             setIsPhoneValid(isValid);

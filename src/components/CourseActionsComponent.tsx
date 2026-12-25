@@ -4563,6 +4563,16 @@ export const RenderStudentTest = ({
     const timer = setInterval(() => setWindowNow(Date.now()), 15_000);
     return () => clearInterval(timer);
   }, [phase]);
+  useEffect(() => {
+    if (assessmentWindowState === 'closed') {
+      Toast.show({
+        type: 'info',
+        text1: 'Assessment closed',
+        text2: 'This test is past its due time and cannot be opened.',
+      });
+      navigation.navigate('Home', { activeTab: 'classroom' });
+    }
+  }, [assessmentWindowState, navigation]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [shuffledQuestions, setShuffledQuestions] = useState<any[]>([]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -5796,6 +5806,8 @@ export const RenderStudentTest = ({
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
+            alwaysBounceHorizontal
+            nestedScrollEnabled
             style={{ flexGrow: 0 }}
             contentContainerStyle={CourseActionStyles.testNavigator}
           >
@@ -6240,6 +6252,14 @@ export const RenderStudentTest = ({
               title="Retry Submission"
               iconName="refresh"
               onPress={sendSubmission}
+              style={CourseActionStyles.testFullWidthBtn}
+            />
+            <CustomButton
+              title="Return to Home"
+              iconName="home"
+              onPress={() =>
+                navigation.navigate('Home', { activeTab: 'classroom' })
+              }
               style={CourseActionStyles.testFullWidthBtn}
             />
           </View>
@@ -7047,6 +7067,36 @@ export const AssessmentReportScreen = ({ route }: any) => {
           ]}
         >
           No top performers available.
+        </Text>
+      )}
+      <Text style={[CourseActionStyles.sectionTitle2, { color: colors.text, marginTop: 15 }]}>
+        Students who did not submit
+      </Text>
+      {reportData.absentees?.length ? reportData.absentees.map((student: any, i: number) => (
+        <View key={student.uid || student.matricNumber || i} style={CourseActionStyles.listItem}>
+          <Text style={CourseActionStyles.sectionText}>{student.studentName || 'Unknown student'}</Text>
+          <Text style={[CourseActionStyles.scoreText, { color: colors.criticalSeverity }]}>Missed</Text>
+        </View>
+      )) : (
+        <Text style={[CourseActionStyles.emptyTopPerformersdivText, { color: colors.text }]}>
+          Everyone enrolled submitted this test.
+        </Text>
+      )}
+      <Text style={[CourseActionStyles.sectionTitle2, { color: colors.text, marginTop: 15 }]}>
+        Flagged submissions
+      </Text>
+      {reportData.submissions?.filter((submission: any) => submission.isFlagged).length ? (
+        reportData.submissions.filter((submission: any) => submission.isFlagged).map((submission: any, i: number) => (
+          <View key={submission.id || submission.studentId || i} style={CourseActionStyles.listItem}>
+            <Text style={CourseActionStyles.sectionText}>
+              {submission.studentName || submission.studentId || 'Unknown student'}
+            </Text>
+            <Text style={[CourseActionStyles.scoreText, { color: colors.criticalSeverity }]}>Flagged</Text>
+          </View>
+        ))
+      ) : (
+        <Text style={[CourseActionStyles.emptyTopPerformersdivText, { color: colors.text }]}>
+          No submissions were flagged.
         </Text>
       )}
     </ScrollView>

@@ -38,6 +38,7 @@ import { initialState } from '../context/UserSlice.ts';
 import { SearchScreen } from '../components/SearchScreen';
 import ClassroomScreenComponent from '../components/Classroomcomponent';
 import { QuickPublicMeeting } from '../components/CourseActionsComponent';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
 import { PageHeader } from '../components/PageHeader';
 import {
@@ -168,6 +169,7 @@ const TabBarItem = React.memo(
 );
 const HomeScreen = () => {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
   const user = useAppSelector(state => state.user) || initialState;
   const [isProfilePopupVisible, setProfilePopupVisible] = useState(false);
   const pagerRef = useRef<PagerView>(null);
@@ -588,11 +590,7 @@ const HomeScreen = () => {
             {
               backgroundColor: colors.background,
               borderColor: colors.border,
-              // Centered in this screen's column.
-              ...(isLargeScreen && {
-                left: Math.max(16, (contentWidth - TAB_BAR_WIDTH) / 2),
-                right: Math.max(16, (contentWidth - TAB_BAR_WIDTH) / 2),
-              }),
+              marginBottom: Platform.OS === 'android' ? Math.max(insets.bottom, 8) : insets.bottom,
             },
           ]}
         >
@@ -738,7 +736,6 @@ const styles = StyleSheet.create({
   },
   centerContent: {
     flex: 1,
-    paddingBottom: 90,
   },
   page: {
     flex: 1,
@@ -760,24 +757,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     height: 50,
-    position: 'absolute',
-    bottom: 8,
-    left: 18,
-    right: 18,
+    position: 'relative',
+    alignSelf: 'center',
+    width: '92%',
     overflow: 'hidden',
-    elevation: 8,
-    shadowColor: PRIMARY_COLOR_TINT,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
     borderRadius: 25,
     borderWidth: 1,
     zIndex: 90,
     padding: 2,
   },
   desktopIconBar: {
+    width: TAB_BAR_WIDTH,
     height: 62,
-    bottom: 16,
     borderRadius: 31,
     padding: 4,
   },

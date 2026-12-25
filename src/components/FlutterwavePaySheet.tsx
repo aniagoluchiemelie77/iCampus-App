@@ -235,13 +235,22 @@ export const FlutterwavePaySheet = ({
                   customizations: { title: 'iCampus', description: intent.title },
                 }}
                 customButton={({ onPress, disabled }) => (
-                  <CustomButton
-                    title={`Pay ${formatMoney(intent.amount, intent.currency)}`}
-                    iconName="lock"
-                    onPress={onPress}
+                  <TouchableOpacity
+                    activeOpacity={0.75}
                     disabled={disabled}
-                    style={styles.payBtn}
-                  />
+                    onPress={() => {
+                      if (!disabled) onPress();
+                    }}
+                    style={[
+                      styles.nativePayBtn,
+                      { backgroundColor: colors.primary, opacity: disabled ? 0.6 : 1 },
+                    ]}
+                  >
+                    <MaterialIcons name="lock" size={18} color="#fff" />
+                    <Text style={styles.nativePayBtnText}>
+                      Pay {formatMoney(intent.amount, intent.currency)}
+                    </Text>
+                  </TouchableOpacity>
                 )}
               />
               <View style={styles.secureRow}>
@@ -310,6 +319,15 @@ const styles = StyleSheet.create({
   totalLabel: { fontSize: 12, fontWeight: '600', marginTop: 6, opacity: 0.75 },
   total: { fontSize: 28, fontWeight: '800', marginTop: 2 },
   payBtn: { borderRadius: 14, alignSelf: 'stretch' },
+  nativePayBtn: {
+    minHeight: 52,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 8,
+  },
+  nativePayBtnText: { color: '#fff', fontSize: 16, fontWeight: '800' },
   secureRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 12 },
   secureText: { fontSize: 11, opacity: 0.7 },
   info: { fontSize: 14, textAlign: 'center', lineHeight: 20 },

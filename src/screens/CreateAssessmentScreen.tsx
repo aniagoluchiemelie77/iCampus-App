@@ -227,7 +227,11 @@ export const CreateAssessmentScreen = ({ route, navigation }: Props) => {
   const removeQuestion = (q: DraftQuestion, index: number) => {
     const doRemove = () => {
       markDirty();
-      setQuestions(prev => prev.filter(item => item.id !== q.id));
+      setQuestions(prev =>
+        prev.filter((item, itemIndex) =>
+          item.id ? item.id !== q.id : itemIndex !== index,
+        ),
+      );
       if (editingId === q.id) setEditingId(null);
     };
     if (!q.questionText.trim()) return doRemove();
