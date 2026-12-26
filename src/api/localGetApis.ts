@@ -1779,38 +1779,6 @@ export const fetchLecturerCoursesAPI = async ({
     };
   }
 };
-export const getDeepgramTemporalToken = async (
-  lectureId: string
-): Promise<string | null> => {
-  if (!lectureId) return null;
-
-  try {
-    const headers = { 'Content-Type': 'application/json' };
-    const response = await fetchWithAuth(`${baseUrl}v1/auth/deepgram-token?lectureId=${lectureId}`, {
-      method: 'GET',
-      headers,
-    });
-    const result = await response.json();
-    if (!response.ok) {
-      Toast.show({
-        type: 'error',
-        text1: 'Audio Sync Error',
-        text2: result.message || 'Failed to authenticate your live audio track link.',
-      });
-      return null;
-    }
-    return result.token || null;
-
-  } catch (error: any) {
-    console.error('DeepgramTokenService Error:', error);
-    Toast.show({
-      type: 'error',
-      text1: 'Connection Error',
-      text2: 'Could not coordinate audio transcription channels.',
-    });
-    return null;
-  }
-};
 export const fetchPostsAPI = async ({
   limit = 10,
   cursor = '',
