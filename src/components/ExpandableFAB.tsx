@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import {
   Modal,
+  Platform,
   StyleSheet,
   TouchableOpacity,
   View,
@@ -329,7 +330,7 @@ const styles = StyleSheet.create({
   },
   fabMenuContainer: {
     position: 'absolute',
-    bottom: 24,
+    bottom: Platform.OS === 'web' ? 24 : 96,
     right: 20,
     alignItems: 'flex-end',
   },

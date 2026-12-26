@@ -787,9 +787,7 @@ export interface Assignment {
 export type CreateLecturePayload = Omit<
   Lecture, 
   'id' | '_id' | 'isTaught' | 'attendance' | 'status'
-> & {
-  repeatWeeks: number; 
-};
+>;
 export interface Question {
   id: string;
   type: 'MCQ' | 'ShortAnswer' | 'TrueFalse';

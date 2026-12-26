@@ -181,5 +181,4 @@ export const LiveClassSessionStyles = StyleSheet.create({
   },
   speakerBannerText: { flex: 1, fontSize: 13, fontWeight: '700' },
 
-  transcriptionText: { fontSize: 14, lineHeight: 21 },
 });

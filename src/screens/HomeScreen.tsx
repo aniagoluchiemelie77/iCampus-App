@@ -694,7 +694,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 20,
     backgroundColor: PRIMARY_COLOR,
-    bottom: 80,
+    bottom: Platform.OS === 'web' ? 80 : 96,
     width: 70,
     height: 70,
     borderRadius: 35,

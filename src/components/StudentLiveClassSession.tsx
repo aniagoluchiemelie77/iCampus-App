@@ -16,7 +16,6 @@ import Toast from 'react-native-toast-message';
 import { User, ChatMessage, Lecture } from '../types/firebase';
 import { useAppSelector } from '../hooks/hooks';
 import { UserAvatar } from './UserAvatar';
-import { useLiveTranscription } from '../hooks/useLiveTransciption';
 import { useAgoraClass } from '../hooks/useAgoraClass';
 import { useTheme } from '../context/ThemeContext';
 import { useLiveClass } from '../context/LiveClassContext';
@@ -90,7 +89,6 @@ export const StudentLiveClassSession = ({
     !!(lecture as any).isAudioOnly,
   );
   const [chatVisible, setChatVisible] = useState(false);
-  const [transcription, setTranscription] = useState('');
   const [unreadCount, setUnreadCount] = useState(0);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isMicAllowed, setIsMicAllowed] = useState(false);
@@ -108,38 +106,13 @@ export const StudentLiveClassSession = ({
   chatVisibleRef.current = chatVisible;
   const classmates = currentAttendees.filter(a => a.uid !== lecture.hostId);
 
-  const appendTranscriptionText = useCallback((label: string, text: string) => {
-    setTranscription(prev => {
-      const line = prev.endsWith(`${label} `) ? text : `\n${label} ${text}`;
-      return (prev + line).trimStart().slice(-400);
-    });
-  }, []);
-
-  // ---- Floor mic -> transcription -------------------------------------------
   const micLive = isMicAllowed && !isLocalMuted;
-  const { sendAudioChunkToDeepgram } = useLiveTranscription({
-    lectureId: lecture.id,
-    isHost: false,
-    currentUserFirstName: user.firstname || 'Student',
-    isMicActive: micLive && !isGuest,
-    onTranscriptChunk: (label, text) => {
-      appendTranscriptionText(label, text);
-      socket?.emit('share_transcription_chunk', {
-        lectureId: lecture.id,
-        speakerLabel: label,
-        text,
-      });
-    },
-  });
-
   // ---- Media (Agora, receive-only until given the floor) ---------------------
   const agora = useAgoraClass({
     lectureId: lecture.id,
     role: 'audience',
     enabled: true,
     guestToken,
-    onMicAudio: sendAudioChunkToDeepgram,
-    micAudioActive: micLive && !isGuest,
   });
   const streamState: StreamState =
     agora.status === 'reconnecting'
@@ -185,9 +158,7 @@ export const StudentLiveClassSession = ({
           Toast.show({
             type: 'success',
             text1: 'The floor is yours',
-            text2: isGuest
-              ? 'Your microphone is on.'
-              : 'Your speech is being transcribed for the class.',
+            text2: 'Your microphone is on.',
           });
         }
       },
@@ -212,8 +183,6 @@ export const StudentLiveClassSession = ({
         });
         setCurrentAttendees(Array.from(unique.values()));
       },
-      share_transcription_chunk: (data: { speakerLabel: string; text: string }) =>
-        appendTranscriptionText(data.speakerLabel, data.text),
       guest_removed: () => {
         Toast.show({ type: 'info', text1: 'The host removed you from this meeting.' });
         endLiveClass();
@@ -224,7 +193,7 @@ export const StudentLiveClassSession = ({
     return () => {
       Object.entries(handlers).forEach(([evt, fn]) => socket.off(evt, fn));
     };
-  }, [socket, joined, lecture.id, user.uid, isGuest, appendTranscriptionText, endLiveClass, navigation]);
+  }, [socket, joined, lecture.id, user.uid, isGuest, endLiveClass, navigation]);
 
   useEffect(() => {
     const timer = setInterval(() => setElapsedTime(formatElapsed(startedAtRef.current)), 1000);
@@ -542,17 +511,6 @@ export const StudentLiveClassSession = ({
           </View>
         )}
 
-        {!isGuest && (
-          <View style={[S.card, { backgroundColor: colors.backgroundSecondary }]}>
-            <View style={[S.cardLabelRow, { marginBottom: 8 }]}>
-              <MaterialIcons name="auto-awesome" size={16} color={colors.primary} />
-              <Text style={[S.cardLabel, { color: colors.primary }]}>LIVE TRANSCRIPTION</Text>
-            </View>
-            <Text style={[S.transcriptionText, { color: colors.text }]}>
-              {transcription || 'Captions will appear here when the lecturer speaks.'}
-            </Text>
-          </View>
-        )}
       </ScrollView>
 
       <ChatModal

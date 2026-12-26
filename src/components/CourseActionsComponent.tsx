@@ -3349,7 +3349,6 @@ export const RenderScheduleLecture = ({
   const initialEnd = initialLecture
     ? resolveLectureTime(initialLecture, 'end')
     : null;
-  const [repeatWeeks, setRepeatWeeks] = useState(1);
   const [showTopicPicker, setShowTopicPicker] = useState(false);
   const [form, setForm] = useState({
     topicName: initialLecture?.topicName || '',
@@ -3408,7 +3407,6 @@ export const RenderScheduleLecture = ({
         safeParseDate(`${form.date}T${form.startTime}:00`) ?? new Date(),
       endTime: safeParseDate(`${form.date}T${form.endTime}:00`) ?? new Date(),
       date: safeParseDate(form.date) ?? new Date(),
-      repeatWeeks,
     };
     onSave(payload);
   };
@@ -3429,11 +3427,7 @@ export const RenderScheduleLecture = ({
     }
   };
 
-  const weekday = moment(form.date, 'YYYY-MM-DD').format('dddd');
-  const summary =
-    repeatWeeks > 1
-      ? `Every ${weekday}, ${prettyTime(form.startTime)}–${prettyTime(form.endTime)}, for ${repeatWeeks} weeks`
-      : `${prettyDate(form.date)}, ${prettyTime(form.startTime)}–${prettyTime(form.endTime)}`;
+  const summary = `${prettyDate(form.date)}, ${prettyTime(form.startTime)}–${prettyTime(form.endTime)}`;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -3531,56 +3525,6 @@ export const RenderScheduleLecture = ({
             />
           </View>
         </FormCard>
-
-        {!initialLecture && (
-          <FormCard
-            title="Repeat weekly"
-            subtitle="Create the same lecture for the following weeks"
-            icon="repeat"
-          >
-            <View
-              style={[
-                lectureFormUi.stepper,
-                {
-                  backgroundColor: colors.background,
-                  borderColor: colors.border + '80',
-                },
-              ]}
-            >
-              <TouchableOpacity
-                onPress={() => setRepeatWeeks(w => Math.max(1, w - 1))}
-                disabled={repeatWeeks <= 1}
-                style={[
-                  lectureFormUi.stepBtn,
-                  {
-                    backgroundColor: colors.primary + '15',
-                    opacity: repeatWeeks <= 1 ? 0.4 : 1,
-                  },
-                ]}
-              >
-                <MaterialIcons name="remove" size={20} color={colors.primary} />
-              </TouchableOpacity>
-              <Text
-                style={[lectureFormUi.stepValue, { color: colors.textDarker }]}
-              >
-                {repeatWeeks} {repeatWeeks > 1 ? 'weeks' : 'week'}
-              </Text>
-              <TouchableOpacity
-                onPress={() => setRepeatWeeks(w => Math.min(12, w + 1))}
-                disabled={repeatWeeks >= 12}
-                style={[
-                  lectureFormUi.stepBtn,
-                  {
-                    backgroundColor: colors.primary + '15',
-                    opacity: repeatWeeks >= 12 ? 0.4 : 1,
-                  },
-                ]}
-              >
-                <MaterialIcons name="add" size={20} color={colors.primary} />
-              </TouchableOpacity>
-            </View>
-          </FormCard>
-        )}
 
         <InfoBanner icon="event-available" text={summary} />
       </ScrollView>

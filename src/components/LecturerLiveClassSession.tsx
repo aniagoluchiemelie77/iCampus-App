@@ -9,7 +9,6 @@ import Toast from 'react-native-toast-message';
 import { useAppSelector } from '../hooks/hooks';
 import { User, Lecture } from '../types/firebase';
 import { UserAvatar } from './UserAvatar';
-import { useLiveTranscription } from '../hooks/useLiveTransciption';
 import { useAgoraClass } from '../hooks/useAgoraClass';
 import { useTheme } from '../context/ThemeContext';
 import { useLiveClass } from '../context/LiveClassContext';
@@ -67,7 +66,6 @@ export const LecturerLiveClassSession = ({
   const [messages, setMessages] = useState<any[]>([]);
   const [chatVisible, setChatVisible] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [transcription, setTranscription] = useState('');
   const [endModalVisible, setEndModalVisible] = useState(false);
   const [isEnding, setIsEnding] = useState(false);
   const [permittedSpeaker, setPermittedSpeaker] = useState<User | null>(null);
@@ -131,36 +129,11 @@ export const LecturerLiveClassSession = ({
     }
   };
 
-  const appendTranscriptionText = useCallback((label: string, text: string) => {
-    setTranscription(prev => {
-      const line = prev.endsWith(`${label} `) ? text : `\n${label} ${text}`;
-      return (prev + line).trimStart().slice(-400);
-    });
-  }, []);
-
-  // ---- Transcription (fed from Agora's mic capture) -------------------------
-  const { sendAudioChunkToDeepgram } = useLiveTranscription({
-    lectureId: lecture.id,
-    isHost: true,
-    currentUserFirstName: user?.firstname || 'Host',
-    isMicActive: joined && !isLocalMuted,
-    onTranscriptChunk: (label, text) => {
-      appendTranscriptionText(label, text);
-      socket?.emit('share_transcription_chunk', {
-        lectureId: lecture.id,
-        speakerLabel: label,
-        text,
-      });
-    },
-  });
-
   // ---- Media (Agora) ----------------------------------------------------------
   const agora = useAgoraClass({
     lectureId: lecture.id,
     role: 'host',
     enabled: true,
-    onMicAudio: sendAudioChunkToDeepgram,
-    micAudioActive: joined && !isLocalMuted,
     // Web: sharing stopped from the browser's own bar.
     onScreenShareEnded: () =>
       socket?.emit('lecturer_stopped_sharing', { lectureId: lecture.id }),
@@ -204,8 +177,6 @@ export const LecturerLiveClassSession = ({
         });
         setCurrentAttendees(Array.from(unique.values()));
       },
-      share_transcription_chunk: (data: { speakerLabel: string; text: string }) =>
-        appendTranscriptionText(data.speakerLabel, data.text),
       mic_permission_granted_received: ({ targetUid }: { targetUid: string }) => {
         if (targetUid === user?.uid) return;
         setPermittedSpeaker(attendeesRef.current.find(a => a.uid === targetUid) || null);
@@ -224,7 +195,7 @@ export const LecturerLiveClassSession = ({
     return () => {
       Object.entries(handlers).forEach(([evt, fn]) => socket.off(evt, fn));
     };
-  }, [socket, joined, lecture.id, user?.uid, appendTranscriptionText]);
+  }, [socket, joined, lecture.id, user?.uid]);
 
   useEffect(() => {
     const timer = setInterval(() => setElapsedTime(formatElapsed(startedAtRef.current)), 1000);
@@ -655,16 +626,6 @@ export const LecturerLiveClassSession = ({
           )}
         </View>
 
-        <View style={[S.card, { backgroundColor: colors.backgroundSecondary }]}>
-          <View style={[S.cardLabelRow, { marginBottom: 8 }]}>
-            <MaterialIcons name="auto-awesome" size={16} color={colors.primary} />
-            <Text style={[S.cardLabel, { color: colors.primary }]}>LIVE TRANSCRIPTION</Text>
-          </View>
-          <Text style={[S.transcriptionText, { color: colors.text }]}>
-            {transcription ||
-              (isLocalMuted ? 'Unmute to start transcribing.' : 'Listening…')}
-          </Text>
-        </View>
       </ScrollView>
 
       <ChatModal

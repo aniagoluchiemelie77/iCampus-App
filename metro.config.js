@@ -140,3 +140,10 @@ module.exports = mergeConfig(getDefaultConfig(__dirname), config);
 //npx eas-cli@latest build --profile production
 //npx eas-cli build --platform ios --profile preview
 //npx eas-cli build --platform android --profile production --clear-cache
+//TODO: The bluetooth signal from the BLE attendance is not being found in the students device.
+//TODO: Move up the height positioning of the ExpandableFAB
+//TODO: The top, above the PageHeader, there should be a small gap between the top of the screen and the PageHeader. Currently, it is touching the top of the screen.
+//TODO: Remove the transcription feature in the live class session.
+//TODO: Remove the recurrent class lecture feature completely during creating a new class lecture. It is not being used and it is causing confusion to the users.
+//TODO: Then during the loading upon entry to the app, find out why there is a different loading indicator/image
+//TODO: The pay button using flutterwave is still not working, check and fix

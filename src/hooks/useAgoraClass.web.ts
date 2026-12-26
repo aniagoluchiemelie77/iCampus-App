@@ -30,9 +30,6 @@ AgoraRTC.onAutoplayFailed = () => {
   window.addEventListener('click', resume);
 };
 
-const SAMPLE_RATE = 16000;
-const CHUNK_SAMPLES = 1600; // 100 ms, as the native hook delivers
-
 const describeMediaError = (e: any) => {
   const code = e?.code || e?.name;
   if (code === 'PERMISSION_DENIED' || code === 'NotAllowedError') {
@@ -48,15 +45,11 @@ export const useAgoraClass = ({
   lectureId,
   role,
   enabled,
-  onMicAudio,
-  micAudioActive = false,
   onScreenShareEnded,
 }: {
   lectureId: string;
   role: 'host' | 'audience';
   enabled: boolean;
-  onMicAudio?: (pcm: ArrayBuffer) => void;
-  micAudioActive?: boolean;
   /** The browser's own "Stop sharing" ended the screen share. */
   onScreenShareEnded?: () => void;
 }) => {
@@ -65,8 +58,6 @@ export const useAgoraClass = ({
   const cameraRef = useRef<ICameraVideoTrack | null>(null);
   const screenRef = useRef<ILocalVideoTrack | null>(null);
   const hostUidRef = useRef<number | null>(null);
-  const onMicAudioRef = useRef(onMicAudio);
-  onMicAudioRef.current = onMicAudio;
   const onScreenShareEndedRef = useRef(onScreenShareEnded);
   onScreenShareEndedRef.current = onScreenShareEnded;
   const videoClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -78,9 +69,6 @@ export const useAgoraClass = ({
   const [hostVideoOn, setHostVideoOn] = useState(false);
   const [remoteCount, setRemoteCount] = useState(0);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
-  // Bumped when the microphone track changes, so the transcription tap
-  // re-attaches to the new one.
-  const [micVersion, setMicVersion] = useState(0);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -183,7 +171,6 @@ export const useAgoraClass = ({
           }
           micRef.current = mic;
           cameraRef.current = camera;
-          setMicVersion(v => v + 1);
           setAgoraVideoTrack(0, camera);
           await client.enableDualStream().catch(() => {});
           await client.publish([mic, camera]);
@@ -216,46 +203,6 @@ export const useAgoraClass = ({
       videoClearTimerRef.current = null;
     };
   }, [enabled, lectureId, role, attempt]);
-
-  // Feed the microphone to live transcription as 16 kHz mono 16-bit PCM.
-  useEffect(() => {
-    const mic = micRef.current;
-    if (!mic || status !== 'joined' || !micAudioActive) return;
-    const AudioCtx =
-      (window as any).AudioContext || (window as any).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx: AudioContext = new AudioCtx({ sampleRate: SAMPLE_RATE });
-    const source = ctx.createMediaStreamSource(
-      new MediaStream([mic.getMediaStreamTrack()]),
-    );
-    const processor = ctx.createScriptProcessor(2048, 1, 1);
-    let pending = new Int16Array(0);
-    processor.onaudioprocess = event => {
-      const input = event.inputBuffer.getChannelData(0);
-      const pcm = new Int16Array(pending.length + input.length);
-      pcm.set(pending);
-      for (let i = 0; i < input.length; i++) {
-        const s = Math.max(-1, Math.min(1, input[i]));
-        pcm[pending.length + i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-      }
-      let offset = 0;
-      while (pcm.length - offset >= CHUNK_SAMPLES) {
-        onMicAudioRef.current?.(
-          pcm.slice(offset, offset + CHUNK_SAMPLES).buffer,
-        );
-        offset += CHUNK_SAMPLES;
-      }
-      pending = pcm.slice(offset);
-    };
-    source.connect(processor);
-    // A processor only runs while connected to an output; it writes silence.
-    processor.connect(ctx.destination);
-    return () => {
-      processor.disconnect();
-      source.disconnect();
-      ctx.close().catch(() => {});
-    };
-  }, [status, micAudioActive, micVersion]);
 
   const retry = useCallback(() => setAttempt(a => a + 1), []);
 
@@ -341,7 +288,6 @@ export const useAgoraClass = ({
           ANS: true,
         });
         micRef.current = mic;
-        setMicVersion(v => v + 1);
         await client.publish(mic);
       } else {
         const mic = micRef.current;

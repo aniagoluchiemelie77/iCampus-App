@@ -8,7 +8,6 @@ import {
   createAgoraRtcEngine,
   IRtcEngine,
   IRtcEngineEventHandler,
-  RawAudioFrameOpModeType,
   RemoteVideoState,
   StreamFallbackOptions,
 } from 'react-native-agora';
@@ -34,8 +33,6 @@ export const useAgoraClass = ({
   role,
   enabled,
   guestToken,
-  onMicAudio,
-  micAudioActive = false,
 }: {
   /** Web only (the browser's "Stop sharing" bar); see useAgoraClass.web.ts. */
   onScreenShareEnded?: () => void;
@@ -43,17 +40,8 @@ export const useAgoraClass = ({
   role: 'host' | 'audience';
   enabled: boolean;
   guestToken?: string;
-  /**
-   * 16 kHz mono 16-bit PCM from the microphone Agora is already capturing
-   * (for live transcription). A second recorder on the same mic would fight
-   * Agora for it on Android.
-   */
-  onMicAudio?: (pcm: ArrayBuffer) => void;
-  micAudioActive?: boolean;
 }) => {
   const engineRef = useRef<IRtcEngine | null>(null);
-  const onMicAudioRef = useRef(onMicAudio);
-  onMicAudioRef.current = onMicAudio;
   const hostUidRef = useRef<number | null>(null);
   const [status, setStatus] = useState<AgoraClassStatus>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -229,40 +217,6 @@ export const useAgoraClass = ({
       setRemoteCount(0);
     };
   }, [enabled, lectureId, role, attempt, guestToken]);
-
-  // Tap the captured mic audio for transcription while it's wanted.
-  useEffect(() => {
-    const engine = engineRef.current;
-    if (!engine || status !== 'joined' || !micAudioActive) return;
-    // 100 ms of 16 kHz mono per callback.
-    engine.setRecordingAudioFrameParameters(
-      16000,
-      1,
-      RawAudioFrameOpModeType.RawAudioFrameOpModeReadOnly,
-      1600,
-    );
-    const observer = {
-      onRecordAudioFrame: (_channelId: string, frame: any) => {
-        const buf: Uint8Array | undefined = frame?.buffer;
-        if (!buf?.byteLength) return;
-        onMicAudioRef.current?.(
-          buf.buffer.slice(
-            buf.byteOffset,
-            buf.byteOffset + buf.byteLength,
-          ) as ArrayBuffer,
-        );
-      },
-    };
-    const mediaEngine = engine.getMediaEngine();
-    mediaEngine.registerAudioFrameObserver(observer);
-    return () => {
-      try {
-        mediaEngine.unregisterAudioFrameObserver(observer);
-      } catch {
-        // engine already released
-      }
-    };
-  }, [status, micAudioActive]);
 
   const retry = useCallback(() => setAttempt(a => a + 1), []);
 

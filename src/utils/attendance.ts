@@ -77,7 +77,7 @@ export const msUntilNextBeaconWindow = (config: BeaconConfig, nowMs = Date.now()
 
 /** "iC" + 6 characters: a rotating beacon (any lecture; the server decides). */
 export const isRotatingBeaconName = (deviceName: string | undefined | null) =>
-  !!deviceName && /^iC[0-9A-Z]{6}$/.test(deviceName.trim());
+  !!deviceName && /^iC[0-9A-Z]{5,6}$/.test(deviceName.trim());
 
 /**
  * Bluetooth attendance needs the mobile app: browsers can't advertise BLE, and

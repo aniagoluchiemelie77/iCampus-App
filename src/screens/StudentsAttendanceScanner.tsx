@@ -342,8 +342,13 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
     startBleManager().catch(() => {});
     const discover = BleManager.onDiscoverPeripheral((peripheral: any) => {
       if (!isSearching(stageRef.current)) return;
+      const advertising = peripheral?.advertising || {};
       const name: string | undefined =
-        peripheral?.name || peripheral?.advertising?.localName;
+        peripheral?.name ||
+        advertising.localName ||
+        advertising.kCBAdvDataLocalName ||
+        advertising.deviceName ||
+        peripheral?.advertisedName;
       // The scan only returns devices advertising the iCampus service. A
       // rotating name can't be tied to a lecture here; the server checks it.
       const legacyMatch = isLectureBeacon(name, lecture.id);
