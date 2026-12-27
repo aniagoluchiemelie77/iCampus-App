@@ -26,15 +26,6 @@ jest.mock('../src/assets/components/AppUIComponents', () => {
 });
 // Captures what the sheet hands to Flutterwave and lets a test "finish" it.
 let mockFlw: any = null;
-jest.mock('react-native-webview', () => {
-  const React = require('react');
-  return {
-    WebView: (p: any) => {
-      mockFlw = p;
-      return null;
-    },
-  };
-});
 jest.mock('flutterwave-react-native', () => ({
   PayWithFlutterwave: (p: any) => {
     mockFlw = p;
@@ -110,13 +101,6 @@ beforeEach(() => {
   mockConfirm.mockReset();
   mockFlw = null;
   mockEnv.FLUTTERWAVE_PUBLIC_KEY = 'FLWPUBK_TEST';
-  (global as any).fetch = jest.fn(async () => ({
-    ok: true,
-    json: async () => ({
-      status: 'success',
-      data: { link: 'https://checkout.flutterwave.com/test' },
-    }),
-  }));
 });
 
 it('charges exactly what the server priced', async () => {
@@ -124,14 +108,8 @@ it('charges exactly what the server priced', async () => {
   const { tree } = mountSheet();
   await act(async () => { await flush(); });
   expect(mockCreate).toHaveBeenCalledWith({ purpose: 'exception' });
-  expect(mockFlw.source.uri).toBe('https://checkout.flutterwave.com/test');
-  expect((global as any).fetch).toHaveBeenCalledWith(
-    'https://api.flutterwave.com/v3/sdkcheckout/payments',
-    expect.objectContaining({
-      method: 'POST',
-      headers: expect.objectContaining({ Authorization: 'Bearer FLWPUBK_TEST' }),
-    }),
-  );
+  expect(mockFlw.options).toMatchObject({ tx_ref: 'ICP-EXC-1', amount: 2250, currency: 'NGN', authorization: 'FLWPUBK_TEST' });
+  expect(texts(tree)).toContain('Pay ₦2,250.00');
 });
 
 it('reports success only after the server confirms', async () => {
@@ -140,9 +118,7 @@ it('reports success only after the server confirms', async () => {
   const { onPaid } = mountSheet();
   await act(async () => { await flush(); });
   await act(async () => {
-    mockFlw.onShouldStartLoadWithRequest({
-      url: 'https://flutterwave.com/rn-redirect?status=successful&transaction_id=9001&tx_ref=ICP-EXC-1',
-    });
+    mockFlw.onRedirect({ status: 'successful', transaction_id: '9001', tx_ref: 'ICP-EXC-1' });
     await flush();
   });
   expect(mockConfirm).toHaveBeenCalledWith('ICP-EXC-1', '9001');
@@ -154,14 +130,12 @@ it('a cancelled checkout is not treated as paid and gets a fresh reference', asy
   const { onPaid } = mountSheet();
   await act(async () => { await flush(); });
   await act(async () => {
-    mockFlw.onShouldStartLoadWithRequest({
-      url: 'https://flutterwave.com/rn-redirect?status=cancelled&tx_ref=ICP-EXC-1',
-    });
+    mockFlw.onRedirect({ status: 'cancelled', tx_ref: 'ICP-EXC-1' });
     await flush();
   });
   expect(mockConfirm).not.toHaveBeenCalled();
   expect(onPaid).not.toHaveBeenCalled();
-  expect(mockCreate).toHaveBeenCalledTimes(2);
+  expect(mockFlw.options.tx_ref).toBe('ICP-EXC-2');
 });
 
 it('shows the server refusal instead of succeeding', async () => {
@@ -170,9 +144,7 @@ it('shows the server refusal instead of succeeding', async () => {
   const { tree, onPaid } = mountSheet();
   await act(async () => { await flush(); });
   await act(async () => {
-    mockFlw.onShouldStartLoadWithRequest({
-      url: 'https://flutterwave.com/rn-redirect?status=successful&transaction_id=9002&tx_ref=ICP-EXC-1',
-    });
+    mockFlw.onRedirect({ status: 'successful', transaction_id: '9002', tx_ref: 'ICP-EXC-1' });
     await flush();
   });
   expect(onPaid).not.toHaveBeenCalled();
@@ -184,8 +156,10 @@ it('does not confirm a successful redirect whose reference mismatches the intent
   const { tree, onPaid } = mountSheet();
   await act(async () => { await flush(); });
   await act(async () => {
-    mockFlw.onShouldStartLoadWithRequest({
-      url: 'https://flutterwave.com/rn-redirect?status=successful&transaction_id=9003&tx_ref=ICP-EXC-OTHER',
+    mockFlw.onRedirect({
+      status: 'successful',
+      transaction_id: '9003',
+      tx_ref: 'ICP-EXC-OTHER',
     });
     await flush();
   });
@@ -194,12 +168,17 @@ it('does not confirm a successful redirect whose reference mismatches the intent
   expect(texts(tree).join(' ')).toMatch(/reference did not match/);
 });
 
-it('automatically opens the hosted checkout after creating the intent', async () => {
+it('keeps the pay sheet mounted while Flutterwave opens checkout', async () => {
   mockCreate.mockResolvedValue(intent);
   const { tree } = mountSheet();
   await act(async () => { await flush(); });
-  expect(mockFlw.source.uri).toBe('https://checkout.flutterwave.com/test');
-  expect(texts(tree)).toContain('Secure payment');
+
+  await act(async () => {
+    mockFlw.onWillInitialize?.();
+    await flush();
+  });
+
+  expect(texts(tree)).toContain('Pay ₦2,250.00');
 });
 
 it('without the public key it says payments are not set up and asks nothing', async () => {
