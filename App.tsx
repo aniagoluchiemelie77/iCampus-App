@@ -384,7 +384,7 @@ function MainApp() {
   if (isInitializing) {
     return (
       <View style={styles.splashContainer}>
-        <LogoSizeable width={180} height={180} color={PRIMARY_COLOR} />
+        <LogoSizeable width={250} height={250} color="#fff" />
       </View>
     );
   }
@@ -747,7 +747,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    backgroundColor: '#f54b02',
   },
   logo: {
     width: 180,
@@ -760,8 +760,18 @@ const styles = StyleSheet.create({
     padding: 24,
     backgroundColor: '#f8f0eb',
   },
-  crashTitle: { fontSize: 20, fontWeight: '800', color: '#222', marginBottom: 8 },
-  crashText: { fontSize: 14, color: '#555', textAlign: 'center', marginBottom: 20 },
+  crashTitle: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#222',
+    marginBottom: 8,
+  },
+  crashText: {
+    fontSize: 14,
+    color: '#555',
+    textAlign: 'center',
+    marginBottom: 20,
+  },
   crashButton: {
     backgroundColor: PRIMARY_COLOR,
     paddingHorizontal: 28,
