@@ -24,7 +24,7 @@ import {
   clearDraftFromLocalDb,
   saveProductToLocalDb,
 } from '../hooks/useSQLiteDb';
-import { uploadToCloudinaryWithProgress } from '../utils/CloudinaryPresetHelper';
+import { uploadMediaToUpstashWithProgress } from '../utils/upstashUpload';
 import { v4 as uuidv4 } from 'uuid';
 import { navigationRef } from './navigationContext';
 
@@ -129,7 +129,7 @@ export const ProductUploadProvider = ({
             ? `Uploading image ${index + 1} of ${mediaUrls.length}`
             : 'Uploading product image';
         setProgress((index / mediaUrls.length) * MEDIA_PROGRESS_SHARE, label);
-        uploadedUrlsRef.current[index] = await uploadToCloudinaryWithProgress(
+        uploadedUrlsRef.current[index] = await uploadMediaToUpstashWithProgress(
           uri,
           'product-thumbnails',
           'image',

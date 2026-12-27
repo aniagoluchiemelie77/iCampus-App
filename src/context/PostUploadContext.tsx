@@ -24,7 +24,7 @@ import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import { useTheme } from './ThemeContext';
 import { useAppDataContext } from './EventContext';
 import { submitOrUpdatePostService } from '../api/localPostApis';
-import { uploadToCloudinaryWithProgress } from '../utils/CloudinaryPresetHelper';
+import { uploadMediaToUpstashWithProgress } from '../utils/upstashUpload';
 
 export interface PostUploadJob {
   /** New local files to push to Cloudinary, in display order. */
@@ -110,7 +110,7 @@ export const PostUploadProvider = ({ children }: { children: ReactNode }) => {
         const item = job.newMedia[i];
         const label = total > 1 ? `Uploading media ${i + 1} of ${total}` : 'Uploading media';
         setProgress((i / total) * MEDIA_SHARE, label);
-        const url = await uploadToCloudinaryWithProgress(
+        const url = await uploadMediaToUpstashWithProgress(
           item.uri,
           job.folder,
           item.type,

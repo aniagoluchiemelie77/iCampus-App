@@ -8,7 +8,7 @@ import {
   type ViewToken,
 } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
-import { uploadToCloudinary } from '../utils/CloudinaryPresetHelper';
+import { uploadMediaToUpstash } from '../utils/upstashUpload';
 import { PRIMARY_COLOR } from '../assets/styles/colors';
 import { patchUserProfile } from '../api/localPatchApis';
 import { updateUserImage } from '../context/UserSlice';
@@ -148,7 +148,11 @@ export const ProfileImageCarousel = ({
         text1: 'Uploading image...',
         position: 'bottom',
       });
-      const imageUrl = await uploadToCloudinary(selectedUri, 'profile-images');
+      const imageUrl = await uploadMediaToUpstash(
+        selectedUri,
+        'profile-images',
+        'image',
+      );
 
       if (!imageUrl || typeof imageUrl !== 'string') {
         throw new Error('Failed to retrieve secure URL from storage.');
