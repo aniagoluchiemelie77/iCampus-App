@@ -8,7 +8,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { PayWithFlutterwave } from 'flutterwave-react-native';
+import { WebView } from 'react-native-webview';
 import { getFlutterwavePublicKey } from '../config/payments';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import Toast from 'react-native-toast-message';
@@ -38,7 +38,7 @@ interface Props {
   onPaid: (result: PaymentConfirmation) => void;
 }
 
-type Phase = 'pricing' | 'ready' | 'confirming' | 'unconfirmed' | 'error';
+type Phase = 'pricing' | 'ready' | 'opening' | 'confirming' | 'unconfirmed' | 'error';
 
 export const formatMoney = (amount: number, currency: string) =>
   `${symbolForCurrency(currency)}${Number(amount || 0).toLocaleString(undefined, {
@@ -66,6 +66,7 @@ export const FlutterwavePaySheet = ({
   const { colors } = useTheme();
   const [phase, setPhase] = useState<Phase>('pricing');
   const [intent, setIntent] = useState<PaymentIntent | null>(null);
+  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const pending = useRef<{ txRef: string; transactionId: string } | null>(null);
   const visibleRef = useRef(visible);
@@ -102,8 +103,51 @@ export const FlutterwavePaySheet = ({
     } else {
       loadGeneration.current++;
       pending.current = null;
+      setCheckoutUrl(null);
     }
   }, [visible, loadIntent]);
+
+  const initializeCheckout = useCallback(async () => {
+    if (!intent) return;
+    setPhase('opening');
+    try {
+      const response = await fetch('https://api.flutterwave.com/v3/sdkcheckout/payments', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${getFlutterwavePublicKey()}`,
+        },
+        body: JSON.stringify({
+          tx_ref: intent.txRef,
+          amount: intent.amount,
+          currency: intent.currency,
+          redirect_url: 'https://flutterwave.com/rn-redirect',
+          customer: intent.customer,
+          payment_options: 'card,banktransfer,ussd',
+          customizations: { title: 'iCampus', description: intent.title },
+        }),
+      });
+      const data = await response.json();
+      const link =
+        data?.data?.link ||
+        data?.link ||
+        (typeof data?.data === 'string' ? data.data : null);
+      if (!response.ok || !link) {
+        throw new Error(data?.message || 'Could not open Flutterwave checkout.');
+      }
+      setCheckoutUrl(link);
+      setPhase('ready');
+    } catch (error: any) {
+      setPhase('error');
+      setMessage(error?.message || 'Could not open Flutterwave checkout.');
+    }
+  }, [intent]);
+
+  useEffect(() => {
+    if (visible && phase === 'ready' && intent && !checkoutUrl) {
+      initializeCheckout();
+    }
+  }, [visible, phase, intent, checkoutUrl, initializeCheckout]);
 
   const confirm = useCallback(async () => {
     const paid = pending.current;
@@ -172,7 +216,32 @@ export const FlutterwavePaySheet = ({
     if (!busy) onClose();
   };
 
+  const cancelCheckout = () => {
+    setCheckoutUrl(null);
+    Toast.show({ type: 'info', text1: 'Payment cancelled' });
+    loadIntent();
+  };
+
+  const handleCheckoutNavigation = (url: string) => {
+    if (!url.includes('flutterwave.com/rn-redirect')) return true;
+    setCheckoutUrl(null);
+    const query = url.includes('?') ? url.split('?')[1] : '';
+    const params = Object.fromEntries(
+      query.split('&').map(part => {
+        const [key, value] = part.split('=');
+        return [decodeURIComponent(key || ''), decodeURIComponent(value || '')];
+      }),
+    );
+    handleRedirect({
+      status: params.status || '',
+      transaction_id: params.transaction_id,
+      tx_ref: params.tx_ref,
+    });
+    return false;
+  };
+
   return (
+    <>
     <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
       <Pressable style={styles.overlay} onPress={close}>
         <Pressable
@@ -196,6 +265,14 @@ export const FlutterwavePaySheet = ({
 
           {phase === 'pricing' && (
             <ActivityIndicator style={styles.block} color={colors.primary} />
+          )}
+          {phase === 'opening' && (
+            <View style={styles.block}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={[styles.info, { color: colors.text }]}>
+                Opening secure card or bank checkout…
+              </Text>
+            </View>
           )}
 
           {phase === 'ready' && intent && (
@@ -222,41 +299,14 @@ export const FlutterwavePaySheet = ({
                   {formatMoney(intent.amount, intent.currency)}
                 </Text>
               </View>
-              <PayWithFlutterwave
-                onRedirect={handleRedirect}
-                onAbort={() => loadIntent()}
-                onInitializeError={(error: any) => {
-                  setPhase('error');
-                  setMessage(error?.message || 'Could not start Flutterwave checkout. Please try again.');
-                }}
-                options={{
-                  tx_ref: intent.txRef,
-                  authorization: getFlutterwavePublicKey(),
-                  customer: intent.customer,
-                  amount: intent.amount,
-                  currency: intent.currency as any,
-                  payment_options: 'card,banktransfer,ussd',
-                  customizations: { title: 'iCampus', description: intent.title },
-                }}
-                customButton={({ onPress, disabled }) => (
-                  <TouchableOpacity
-                    activeOpacity={0.75}
-                    disabled={disabled}
-                    onPress={() => {
-                      if (!disabled) onPress();
-                    }}
-                    style={[
-                      styles.nativePayBtn,
-                      { backgroundColor: colors.primary, opacity: disabled ? 0.6 : 1 },
-                    ]}
-                  >
-                    <MaterialIcons name="lock" size={18} color="#fff" />
-                    <Text style={styles.nativePayBtnText}>
-                      Pay {formatMoney(intent.amount, intent.currency)}
-                    </Text>
-                  </TouchableOpacity>
-                )}
-              />
+              {!checkoutUrl && (
+                <CustomButton
+                  title={`Open secure checkout · ${formatMoney(intent.amount, intent.currency)}`}
+                  iconName="lock"
+                  onPress={initializeCheckout}
+                  style={styles.payBtn}
+                />
+              )}
               <View style={styles.secureRow}>
                 <MaterialIcons name="verified-user" size={14} color={colors.text} />
                 <Text style={[styles.secureText, { color: colors.text }]}>
@@ -299,11 +349,57 @@ export const FlutterwavePaySheet = ({
         </Pressable>
       </Pressable>
     </Modal>
+    <Modal
+      visible={!!checkoutUrl}
+      transparent={false}
+      animationType="slide"
+      onRequestClose={cancelCheckout}
+    >
+      <View style={styles.checkoutContainer}>
+        <View style={styles.checkoutHeader}>
+          <TouchableOpacity
+            onPress={cancelCheckout}
+            hitSlop={12}
+            accessibilityRole="button"
+            accessibilityLabel="Cancel payment"
+          >
+            <MaterialIcons name="close" size= {24} color="#111" />
+          </TouchableOpacity>
+          <Text style={styles.checkoutTitle}>Secure payment</Text>
+          <View style={{ width: 24 }} />
+        </View>
+        {!!checkoutUrl && (
+          <WebView
+            source={{ uri: checkoutUrl }}
+            style={styles.checkoutWebView}
+            startInLoadingState
+            javaScriptEnabled
+            domStorageEnabled
+            onShouldStartLoadWithRequest={event =>
+              handleCheckoutNavigation(event.url)
+            }
+          />
+        )}
+      </View>
+    </Modal>
+    </>
   );
 };
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  checkoutContainer: { flex: 1, backgroundColor: '#fff' },
+  checkoutHeader: {
+    height: 56,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#ddd',
+  },
+  checkoutTitle: { color: '#111', fontSize: 16, fontWeight: '800' },
+  checkoutWebView: { flex: 1, backgroundColor: '#fff' },
   sheet: {
     borderTopLeftRadius: 26,
     borderTopRightRadius: 26,
