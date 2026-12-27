@@ -225,7 +225,6 @@ export const FlutterwavePaySheet = ({
               <PayWithFlutterwave
                 onRedirect={handleRedirect}
                 onAbort={() => loadIntent()}
-                onWillInitialize={() => setPhase('pricing')}
                 onInitializeError={(error: any) => {
                   setPhase('error');
                   setMessage(error?.message || 'Could not start Flutterwave checkout. Please try again.');

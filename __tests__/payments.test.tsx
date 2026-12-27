@@ -168,6 +168,19 @@ it('does not confirm a successful redirect whose reference mismatches the intent
   expect(texts(tree).join(' ')).toMatch(/reference did not match/);
 });
 
+it('keeps the pay sheet mounted while Flutterwave opens checkout', async () => {
+  mockCreate.mockResolvedValue(intent);
+  const { tree } = mountSheet();
+  await act(async () => { await flush(); });
+
+  await act(async () => {
+    mockFlw.onWillInitialize?.();
+    await flush();
+  });
+
+  expect(texts(tree)).toContain('Pay ₦2,250.00');
+});
+
 it('without the public key it says payments are not set up and asks nothing', async () => {
   mockEnv.FLUTTERWAVE_PUBLIC_KEY = '';
   const { tree } = mountSheet();
