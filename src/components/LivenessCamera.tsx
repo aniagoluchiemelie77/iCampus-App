@@ -65,6 +65,8 @@ interface Props {
   onCaptured: (filePath: string, liveness: LivenessResult) => void;
   /** Too many failed attempts, or the camera failed. */
   onFailed: (message: string) => void;
+  /** Show a torch toggle for low-light/selfie verification. */
+  allowTorch?: boolean;
   /** Hide the built-in oval, instructions and shutter; report via onProgress. */
   chromeless?: boolean;
   onProgress?: (progress: LivenessProgress) => void;
@@ -94,10 +96,11 @@ const createDetectorOutput = (options: any) => {
  * Defeats holding up a photo of someone else. See utils/liveness.ts.
  */
 export const LivenessCamera = forwardRef<LivenessCameraHandle, Props>(function LivenessCamera(
-  { isActive, busy = false, style, onCaptured, onFailed, chromeless = false, onProgress },
+  { isActive, busy = false, style, onCaptured, onFailed, chromeless = false, onProgress, allowTorch = true },
   ref,
 ) {
   const device = useCameraDevice('front');
+  const [torchEnabled, setTorchEnabled] = useState(false);
   // Selfies are resized to 512px before upload, so HD is plenty and fast.
   const photoOutput = usePhotoOutput({
     targetResolution: CommonResolutions.HD_4_3,
@@ -228,16 +231,56 @@ export const LivenessCamera = forwardRef<LivenessCameraHandle, Props>(function L
   if (chromeless) {
     return (
       <View style={[styles.container, style]}>
-        <Camera style={StyleSheet.absoluteFill} device={device} isActive={isActive} outputs={outputs} />
+        <Camera
+          style={StyleSheet.absoluteFill}
+          device={device}
+          isActive={isActive}
+          outputs={outputs}
+          torchMode={torchEnabled ? 'on' : 'off'}
+        />
+        {allowTorch && device.hasTorch && (
+          <TouchableOpacity
+            style={styles.torchButton}
+            onPress={() => setTorchEnabled(value => !value)}
+            accessibilityRole="button"
+            accessibilityLabel={torchEnabled ? 'Turn flashlight off' : 'Turn flashlight on'}
+          >
+            <MaterialIcons
+              name={torchEnabled ? 'flashlight-off' : 'flashlight-on'}
+              size={22}
+              color="#fff"
+            />
+          </TouchableOpacity>
+        )}
       </View>
     );
   }
 
   return (
     <View style={[styles.container, style]}>
-      <Camera style={StyleSheet.absoluteFill} device={device} isActive={isActive} outputs={outputs} />
+      <Camera
+        style={StyleSheet.absoluteFill}
+        device={device}
+        isActive={isActive}
+        outputs={outputs}
+        torchMode={torchEnabled ? 'on' : 'off'}
+      />
 
       <View style={styles.overlay} pointerEvents="box-none">
+        {allowTorch && device.hasTorch && (
+          <TouchableOpacity
+            style={styles.torchButton}
+            onPress={() => setTorchEnabled(value => !value)}
+            accessibilityRole="button"
+            accessibilityLabel={torchEnabled ? 'Turn flashlight off' : 'Turn flashlight on'}
+          >
+            <MaterialIcons
+              name={torchEnabled ? 'flashlight-off' : 'flashlight-on'}
+              size={22}
+              color="#fff"
+            />
+          </TouchableOpacity>
+        )}
         <View style={[styles.oval, { borderColor: ovalColor }]} pointerEvents="none" />
 
         <View style={styles.topPanel} pointerEvents="none">
@@ -324,6 +367,17 @@ const toProgress = (view: ReturnType<typeof toView>, manualMode: boolean): Liven
 
 const styles = StyleSheet.create({
   container: { overflow: 'hidden', backgroundColor: '#000' },
+  torchButton: {
+    position: 'absolute',
+    top: 18,
+    right: 18,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
   overlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   oval: {
     width: '62%',

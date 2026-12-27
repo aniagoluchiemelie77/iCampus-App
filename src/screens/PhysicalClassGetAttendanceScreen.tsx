@@ -39,6 +39,7 @@ import {
   markAttendanceSessionStarted,
 } from '../utils/lectureAttendance';
 import { formatClock, resolveLectureTime } from '../utils/lectureTime';
+import { useLocationServices } from '../hooks/useLocationService';
 
 type AttendanceStatus = 'idle' | 'starting' | 'fetching' | 'completed';
 type Props = StackScreenProps<RootStackParamList, 'PhysicalAttendanceManager'>;
@@ -71,6 +72,7 @@ export const PhysicalAttendanceManager = ({ route, navigation }: Props) => {
   const [isDownloading, setIsDownloading] = useState(false);
   const statusRef = useRef(status);
   statusRef.current = status;
+  const { getLocation } = useLocationServices({ prompt: true });
 
   const startAt = resolveLectureTime(lecture, 'start');
 
@@ -130,12 +132,13 @@ export const PhysicalAttendanceManager = ({ route, navigation }: Props) => {
   }, [status, beaconRotation]);
 
   // ---- Session ------------------------------------------------------------
-  const openSession = useCallback(() => {
+  const openSession = useCallback((location?: { lat: number; lng: number; accuracy: number } | null) => {
     socketRef.current?.emit('start_attendance_session', {
       lectureId: lecture.id,
       // This app rotates its beacon name; the server replies with
       // attendance_beacon_config.
       beaconVersion: 2,
+      lecturerLocation: location,
     });
     markAttendanceSessionStarted(lecture.id);
   }, [socketRef, lecture.id, user.uid]);
@@ -148,7 +151,8 @@ export const PhysicalAttendanceManager = ({ route, navigation }: Props) => {
     if (!on) return setStatus(presentStudents.length ? 'completed' : 'idle');
     const started = await startBeacon();
     if (!started) return setStatus(presentStudents.length ? 'completed' : 'idle');
-    openSession();
+    const lecturerLocation = await getLocation();
+    openSession(lecturerLocation);
     setSecondsLeft(seconds);
     setStatus('fetching');
   };

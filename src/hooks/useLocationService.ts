@@ -30,16 +30,25 @@ export const useLocationServices = ({ prompt = false }: Options = {}) => {
     return () => { isMounted.current = false; };
   }, []);
 
-  const getLocation = useCallback(() => {
-    Geolocation.getCurrentPosition(
-      (position) => {
-        if (isMounted.current) {
-          setUserCoords({ lat: position.coords.latitude, lng: position.coords.longitude });
-        }
-      },
-      (error) => console.log('[GEOLOCATION_ERROR]', error.message),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
-    );
+  const getLocation = useCallback(async () => {
+    return await new Promise<{ lat: number; lng: number; accuracy: number } | null>((resolve) => {
+      Geolocation.getCurrentPosition(
+        (position) => {
+          const coords = {
+            lat: position.coords.latitude,
+            lng: position.coords.longitude,
+            accuracy: Number(position.coords.accuracy) || 0,
+          };
+          if (isMounted.current) setUserCoords({ lat: coords.lat, lng: coords.lng });
+          resolve(coords);
+        },
+        (error) => {
+          console.log('[GEOLOCATION_ERROR]', error.message);
+          resolve(null);
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+      );
+    });
   }, []);
 
   /** Shows the system prompt (if not already decided) and reads the location. */
@@ -77,5 +86,5 @@ export const useLocationServices = ({ prompt = false }: Options = {}) => {
     requestLocation();
   }, [prompt, requestLocation]);
 
-  return { userCoords, locationPermission, requestLocation };
+  return { userCoords, locationPermission, requestLocation, getLocation };
 };

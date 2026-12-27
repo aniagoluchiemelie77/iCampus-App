@@ -51,6 +51,7 @@ import {
   isRotatingBeaconName,
   startBleManager,
 } from '../utils/attendance';
+import { useLocationServices } from '../hooks/useLocationService';
 
 // After this many on-device rejections the photo goes to the server anyway,
 // so a detector misread (bad light, glasses) can't lock a student out.
@@ -117,6 +118,7 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
         : {};
     },
   );
+  const { getLocation } = useLocationServices({ prompt: true });
 
   const cameraRef = useRef<LivenessCameraHandle>(null);
   const localFaceRejectionsRef = useRef(0);
@@ -171,7 +173,7 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
   }, []);
 
   // ---- Submit --------------------------------------------------------------
-  const submit = useCallback(() => {
+  const submit = useCallback(async () => {
     const identity = identityRef.current;
     if (!identity || !signalFoundRef.current) return;
     stopScan();
@@ -184,10 +186,12 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
     const beaconCodes = [...heardBeaconsRef.current.entries()]
       .sort((a, b) => b[1] - a[1])
       .map(([name]) => name);
+    const studentLocation = await getLocation();
     socketContext.socket.emit('student_mark_attendance', {
       lectureId: lecture.id,
       identityProof: identity.proof,
       beaconCodes,
+      studentLocation,
       identityCheck: { method: 'selfie', liveness: identity.liveness },
     });
     if (submitTimeout.current) clearTimeout(submitTimeout.current);
@@ -198,7 +202,7 @@ export const StudentAttendanceScanner = ({ route, navigation }: Props) => {
         );
       }
     }, SUBMIT_TIMEOUT_MS);
-  }, [socketContext, lecture.id, fail]);
+  }, [socketContext, lecture.id, fail, getLocation]);
 
   // ---- Identity (selfie) ---------------------------------------------------
   const handleSelfieCaptured = async (
