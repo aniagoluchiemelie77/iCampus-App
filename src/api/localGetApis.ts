@@ -1621,12 +1621,14 @@ export const fetchAllLecturesByCourseId = async ({
 };
 export const getAssessmentAnalysisUrl = async (
   testId: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: { refresh?: boolean },
 ): Promise<ApiResponse> => {
   try {
     const headers = { 'Content-Type': 'application/json' };
+    const query = options?.refresh ? '?refresh=1' : '';
     const response = await fetchWithAuth(
-      `${baseUrl}users/lecturers/class/tests/${testId}/analysis-data`, 
+      `${baseUrl}users/lecturers/class/tests/${testId}/analysis-data${query}`, 
       {
         method: 'GET',
         headers,

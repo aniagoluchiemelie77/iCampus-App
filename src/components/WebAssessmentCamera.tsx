@@ -1,5 +1,6 @@
 import React, {
   forwardRef,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -8,9 +9,17 @@ import React, {
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 
+export interface WebRecordedVideo {
+  uri: string;
+  name: string;
+  type: string;
+}
+
 export interface WebAssessmentCameraHandle {
   start: () => Promise<void>;
   capture: () => Promise<string>;
+  startRecording: () => void;
+  stopRecording: () => Promise<WebRecordedVideo | null>;
 }
 
 interface Props {
@@ -30,14 +39,103 @@ const cameraError = (error: any) => {
   return 'The camera could not be opened.';
 };
 
+const pickWebMimeType = () => {
+  const MR = (globalThis as any).MediaRecorder;
+  if (!MR?.isTypeSupported) return '';
+  for (const type of ['video/webm;codecs=vp8', 'video/webm', 'video/mp4']) {
+    if (MR.isTypeSupported(type)) return type;
+  }
+  return '';
+};
+
 export const WebAssessmentCamera = forwardRef<WebAssessmentCameraHandle, Props>(
   function WebAssessmentCamera({ active }, ref) {
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const streamRef = useRef<MediaStream | null>(null);
+    const recorderRef = useRef<any>(null);
+    const chunksRef = useRef<Blob[]>([]);
+    const recordedUrlRef = useRef<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [ready, setReady] = useState(false);
+    const [recording, setRecording] = useState(false);
 
-    const startCamera = async () => {
+    const stopRecordingInternal = useCallback(
+      (): Promise<WebRecordedVideo | null> =>
+        new Promise(resolve => {
+          const recorder = recorderRef.current;
+          if (!recorder || recorder.state === 'inactive') {
+            recorderRef.current = null;
+            setRecording(false);
+            resolve(null);
+            return;
+          }
+          const mimeType = recorder.mimeType || 'video/webm';
+          const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+          recorder.onstop = () => {
+            recorderRef.current = null;
+            setRecording(false);
+            const parts = chunksRef.current;
+            chunksRef.current = [];
+            if (!parts.length) {
+              resolve(null);
+              return;
+            }
+            const blob = new Blob(parts, { type: mimeType });
+            const browserUrl = (globalThis as any).URL;
+            if (recordedUrlRef.current && browserUrl?.revokeObjectURL) {
+              browserUrl.revokeObjectURL(recordedUrlRef.current);
+            }
+            const uri = browserUrl.createObjectURL(blob);
+            recordedUrlRef.current = uri;
+            resolve({
+              uri,
+              name: `proctoring-${Date.now()}.${ext}`,
+              type: mimeType.split(';')[0],
+            });
+          };
+          recorder.onerror = () => {
+            recorderRef.current = null;
+            chunksRef.current = [];
+            setRecording(false);
+            resolve(null);
+          };
+          try {
+            recorder.stop();
+          } catch {
+            recorderRef.current = null;
+            chunksRef.current = [];
+            setRecording(false);
+            resolve(null);
+          }
+        }),
+      [],
+    );
+
+    const startRecordingInternal = useCallback(() => {
+      const stream = streamRef.current;
+      const MR = (globalThis as any).MediaRecorder;
+      if (!stream || !MR || recorderRef.current) return;
+      try {
+        const mimeType = pickWebMimeType();
+        const recorder = new MR(stream, {
+          ...(mimeType ? { mimeType } : {}),
+          videoBitsPerSecond: 350_000,
+        });
+        chunksRef.current = [];
+        recorder.ondataavailable = (event: any) => {
+          if (event?.data && event.data.size > 0) {
+            chunksRef.current.push(event.data);
+          }
+        };
+        recorder.start(5000);
+        recorderRef.current = recorder;
+        setRecording(true);
+      } catch (err) {
+        console.warn('[WebAssessmentCamera] Could not start recording:', err);
+      }
+    }, []);
+
+    const startCamera = useCallback(async () => {
       if (streamRef.current) return;
       try {
         const media = (globalThis as any).navigator?.mediaDevices;
@@ -45,8 +143,8 @@ export const WebAssessmentCamera = forwardRef<WebAssessmentCameraHandle, Props>(
         const stream = await media.getUserMedia({
           video: {
             facingMode: 'user',
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
+            width: { ideal: 640 },
+            height: { ideal: 480 },
           },
           audio: false,
         });
@@ -62,10 +160,11 @@ export const WebAssessmentCamera = forwardRef<WebAssessmentCameraHandle, Props>(
         setError(message);
         throw new Error(message);
       }
-    };
+    }, []);
 
     useEffect(() => {
       if (!active) {
+        void stopRecordingInternal();
         streamRef.current
           ?.getTracks()
           .forEach((track: MediaStreamTrack) => track.stop());
@@ -76,12 +175,18 @@ export const WebAssessmentCamera = forwardRef<WebAssessmentCameraHandle, Props>(
 
       void startCamera().catch(() => {});
       return () => {
+        void stopRecordingInternal();
         streamRef.current
           ?.getTracks()
           .forEach((track: MediaStreamTrack) => track.stop());
         streamRef.current = null;
+        const browserUrl = (globalThis as any).URL;
+        if (recordedUrlRef.current && browserUrl?.revokeObjectURL) {
+          browserUrl.revokeObjectURL(recordedUrlRef.current);
+          recordedUrlRef.current = null;
+        }
       };
-    }, [active]);
+    }, [active, startCamera, stopRecordingInternal]);
 
     useImperativeHandle(
       ref,
@@ -100,8 +205,10 @@ export const WebAssessmentCamera = forwardRef<WebAssessmentCameraHandle, Props>(
           context.drawImage(video, 0, 0, canvas.width, canvas.height);
           return canvas.toDataURL('image/jpeg', 0.82);
         },
+        startRecording: startRecordingInternal,
+        stopRecording: stopRecordingInternal,
       }),
-      [ready, startCamera],
+      [ready, startCamera, startRecordingInternal, stopRecordingInternal],
     );
 
     return (
@@ -127,7 +234,9 @@ export const WebAssessmentCamera = forwardRef<WebAssessmentCameraHandle, Props>(
         {ready && (
           <View style={styles.badge}>
             <View style={styles.dot} />
-            <Text style={styles.badgeText}>PROCTORED</Text>
+            <Text style={styles.badgeText}>
+              {recording ? 'REC · PROCTORED' : 'PROCTORED'}
+            </Text>
           </View>
         )}
       </View>
@@ -141,7 +250,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#111827',
   },
   message: {
-    ...StyleSheet.absoluteFill,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     zIndex: 2,
     alignItems: 'center',
     justifyContent: 'center',

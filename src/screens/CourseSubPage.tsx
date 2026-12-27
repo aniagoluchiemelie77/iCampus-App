@@ -29,6 +29,7 @@ import {
   LecturerLectureScheduleView,
   QuickPublicMeeting,
   GradeAccelerator,
+  AssessmentReportScreen,
   ServerTestResult,
 } from '../components/CourseActionsComponent';
 import {
@@ -350,17 +351,30 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
         const result = await submitStudentTest(payload);
         const graded: ServerTestResult | undefined = result.data?.result;
         if (result.success && graded) {
-          const identityBlocked = result.data?.success === false;
+          const identityBlocked =
+            result.data?.success === false || result.data?.isCancelled === true;
+          const flagReasons: string[] = Array.isArray(result.data?.flagReasons)
+            ? result.data.flagReasons
+            : Array.isArray(graded.flagReasons)
+              ? graded.flagReasons
+              : [];
           Toast.show({
             type: identityBlocked ? 'error' : 'success',
-            text1: identityBlocked ? 'Submission Flagged' : 'Test Submitted!',
+            text1: identityBlocked ? 'Submission Cancelled' : 'Test Submitted!',
             text2: identityBlocked
-              ? 'Identity verification failed. This submission was recorded with no score.'
+              ? flagReasons[0] ||
+                'Identity verification failed. This submission was recorded with no score.'
               : 'Your grade has been recorded.',
           });
           return {
             ...graded,
             identityBlocked,
+            isCancelled: identityBlocked,
+            flagReasons,
+            verificationStatus:
+              result.data?.verificationStatus || graded.verificationStatus,
+            proctoringVideoUrl:
+              result.data?.proctoringVideoUrl || graded.proctoringVideoUrl,
           };
         }
         Toast.show({
@@ -719,6 +733,9 @@ export const CourseSubPage = ({ route, navigation }: Props) => {
         )}
         {title === 'Grade Accelerator' && userRole === 'lecturer' && (
           <GradeAccelerator courseId={course?.courseId!} />
+        )}
+        {title === 'View Assessment Report' && userRole === 'lecturer' && (
+          <AssessmentReportScreen route={route} navigation={navigation} />
         )}
         {title === 'QuickPublicClass' && <QuickPublicMeeting />}
         {title === 'Assessments' &&

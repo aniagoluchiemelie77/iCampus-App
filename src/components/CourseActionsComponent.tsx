@@ -65,7 +65,10 @@ import {
   useCameraDevice,
   useCameraPermission,
   usePhotoOutput,
+  useVideoOutput,
+  type Recorder,
 } from 'react-native-vision-camera';
+import Video from 'react-native-video';
 import { LivenessCamera, LivenessResult } from './LivenessCamera';
 import {
   WebAssessmentCamera,
@@ -98,6 +101,7 @@ import {
   createCourseContent,
   extractCourseContentFromImage,
   verifyFacialIdentity,
+  uploadAssessmentProctoringVideo,
 } from '../api/localPostApis';
 import { deleteCourseContent, deleteAssignment } from '../api/localDeleteApis';
 import { useTheme, type ColorsType } from '../context/ThemeContext';
@@ -227,6 +231,10 @@ export type ServerTestResult = {
   total: number;
   correct: number;
   identityBlocked?: boolean;
+  isCancelled?: boolean;
+  flagReasons?: string[];
+  verificationStatus?: string;
+  proctoringVideoUrl?: string | null;
   /** Correct answers are only sent once the test window has closed. */
   answersRevealed?: boolean;
   answers?: Array<{
@@ -4205,77 +4213,22 @@ export const RenderLecturerTestManage = ({
   const currentCourse = Array.isArray(course) ? course[0] : course;
   const openBuilder = (test?: CreateTestPayload) =>
     navigation.navigate('CreateAssessment', { course: currentCourse, test });
-  const downloadAssessmentReport = async (
-    testId: string,
-    testTitle: string,
-  ) => {
-    try {
-      if (Platform.OS === 'android' && Platform.Version < 29) {
-        const granted = await PermissionsAndroid.request(
-          PermissionsAndroid.PERMISSIONS.WRITE_EXTERNAL_STORAGE,
-        );
-        if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-          Toast.show({
-            type: 'info',
-            text1: 'Permission Denied',
-            text2: 'Cannot save PDF without storage access.',
-          });
-          return;
-        }
-      }
-      const apiResponse = await getAssessmentAnalysisUrl(testId);
-      if (!apiResponse.success || !apiResponse.data?.downloadUrl) {
-        Toast.show({
-          type: 'error',
-          text1: 'Generation Failed',
-          text2:
-            apiResponse.error || 'Could not retrieve report download link.',
-        });
-        return;
-      }
-      const fileUrl = apiResponse.data.downloadUrl;
-      const { config, fs } = ReactNativeBlobUtil;
-      const dateStr = new Date().toISOString().split('T')[0];
-      const fileName = `Analysis_${testTitle.replace(
-        /\s+/g,
-        '_',
-      )}_${dateStr}.pdf`;
-      const localSavePath = `${fs.dirs.DownloadDir}/${fileName}`;
-      config({
-        fileCache: true,
-        addAndroidDownloads: {
-          useDownloadManager: true,
-          notification: true,
-          path: localSavePath,
-          description: 'Downloading Academic Analysis Report',
-          mime: 'application/pdf',
-          mediaScannable: true,
-        },
-      })
-        .fetch('GET', fileUrl)
-        .then(() => {
-          Toast.show({
-            type: 'success',
-            text1: 'Download Complete',
-            text2: 'Assessment Report saved to your Downloads directory.',
-          });
-        })
-        .catch(err => {
-          console.error('File Download Engine Exception:', err);
-          Toast.show({
-            type: 'error',
-            text1: 'Download Error',
-            text2: 'Could not successfully write the file to system storage.',
-          });
-        });
-    } catch (error) {
-      console.error('Download Logic Error:', error);
+  const openReport = (test: CreateTestPayload) => {
+    const assessmentId = test.id || test._id;
+    if (!assessmentId) {
       Toast.show({
         type: 'error',
-        text1: 'Unexpected Error',
-        text2: 'An unexpected execution issue occurred.',
+        text1: 'Report unavailable',
+        text2: 'Missing assessment identifier.',
       });
+      return;
     }
+    navigation.push('CourseSubPage', {
+      title: 'View Assessment Report',
+      course: currentCourse,
+      userRole: 'lecturer',
+      assessmentId,
+    });
   };
 
   return (
@@ -4339,9 +4292,7 @@ export const RenderLecturerTestManage = ({
               {isPastDue && item.isPublished ? (
                 <CustomButton
                   title="Report"
-                  onPress={() =>
-                    downloadAssessmentReport(item.id!, item.title!)
-                  }
+                  onPress={() => openReport(item)}
                   iconName="assessment"
                   iconColor="#fff"
                   style={CourseActionStyles.downloadTestBtn}
@@ -4534,6 +4485,9 @@ export const RenderStudentTest = ({
   const [expression, setExpression] = useState('');
   const [result, setResult] = useState('');
   const [verifyMessage, setVerifyMessage] = useState<string | null>(null);
+  const [cancellationReasons, setCancellationReasons] = useState<string[]>([]);
+  const [videoAttachedForReview, setVideoAttachedForReview] = useState(false);
+  const [isRecordingVideo, setIsRecordingVideo] = useState(false);
   const [submissionMetadata, setSubmissionMetadata] = useState<{
     deviceId: string;
     startTime: string;
@@ -4558,12 +4512,33 @@ export const RenderStudentTest = ({
   const pendingRef = useRef<PendingSubmission | null>(null);
   const gradedAnswersRef = useRef<any[]>([]);
   const submittedAtRef = useRef<Date | null>(null);
-  // VisionCamera v5 takes photos through a photo output (ref.takePhoto() no
-  // longer exists). Used by the small proctoring camera.
+  // VisionCamera v5 takes photos through a photo output and records video
+  // through a video output (low bitrate, video-only for compact evidence files).
   const proctorPhotoOutput = usePhotoOutput({
     targetResolution: CommonResolutions.HD_4_3,
     qualityPrioritization: 'speed',
   });
+  const proctorVideoOutput = useVideoOutput({
+    targetResolution: CommonResolutions.VGA_4_3,
+    targetBitRate: 350_000,
+    enableAudio: false,
+    fileType: 'mp4',
+  });
+  const recorderRef = useRef<Recorder | null>(null);
+  const recordedVideoRef = useRef<{
+    uri: string;
+    name: string;
+    type: string;
+  } | null>(null);
+  const recordingStartingRef = useRef(false);
+  const recordingFinishedPromiseRef = useRef<Promise<{
+    uri: string;
+    name: string;
+    type: string;
+  } | null> | null>(null);
+  const recordingFinishResolverRef = useRef<
+    ((video: { uri: string; name: string; type: string } | null) => void) | null
+  >(null);
   const webCameraRef = useRef<WebAssessmentCameraHandle>(null);
   const captureProctorPhoto = async () => {
     if (isWeb) {
@@ -4654,9 +4629,121 @@ export const RenderStudentTest = ({
   const proctorOutputs = useMemo(
     () =>
       proctorFaceDetectorOutput
-        ? [proctorPhotoOutput, proctorFaceDetectorOutput]
-        : [proctorPhotoOutput],
-    [proctorPhotoOutput, proctorFaceDetectorOutput],
+        ? [proctorPhotoOutput, proctorVideoOutput, proctorFaceDetectorOutput]
+        : [proctorPhotoOutput, proctorVideoOutput],
+    [proctorPhotoOutput, proctorVideoOutput, proctorFaceDetectorOutput],
+  );
+
+  const stopProctoringRecording = useCallback(async () => {
+    if (isWeb) {
+      const video = (await webCameraRef.current?.stopRecording()) || null;
+      if (video) recordedVideoRef.current = video;
+      setIsRecordingVideo(false);
+      return recordedVideoRef.current;
+    }
+    const recorder = recorderRef.current;
+    if (!recorder) {
+      setIsRecordingVideo(false);
+      return recordedVideoRef.current;
+    }
+    recorderRef.current = null;
+    try {
+      await recorder.stopRecording();
+      const finished = recordingFinishedPromiseRef.current
+        ? await Promise.race([
+            recordingFinishedPromiseRef.current,
+            new Promise<null>(resolve => setTimeout(() => resolve(null), 5000)),
+          ])
+        : null;
+      if (finished) recordedVideoRef.current = finished;
+    } catch (err) {
+      console.warn('[Assessment proctoring] Stop recording failed:', err);
+    } finally {
+      recordingFinishedPromiseRef.current = null;
+      recordingFinishResolverRef.current = null;
+      setIsRecordingVideo(false);
+    }
+    return recordedVideoRef.current;
+  }, [isWeb]);
+
+  const startProctoringRecording = useCallback(async () => {
+    if (isWeb) {
+      webCameraRef.current?.startRecording();
+      setIsRecordingVideo(true);
+      return;
+    }
+    if (
+      recorderRef.current ||
+      recordingStartingRef.current ||
+      !device ||
+      !hasPermission
+    ) {
+      return;
+    }
+    recordingStartingRef.current = true;
+    try {
+      const maxDuration = Math.min(
+        2 * 60 * 60,
+        Math.max(5 * 60, (durationMinutes || 60) * 60 + 60),
+      );
+      const recorder = await proctorVideoOutput.createRecorder({
+        maxDuration,
+        maxFileSize: 45 * 1024 * 1024,
+      });
+      recordingFinishedPromiseRef.current = new Promise(resolve => {
+        recordingFinishResolverRef.current = resolve;
+      });
+      await recorder.startRecording(
+        filePath => {
+          const normalizedUri = filePath.startsWith('file://')
+            ? filePath
+            : `file://${filePath}`;
+          const video = {
+            uri: normalizedUri,
+            name: `proctoring-${test.id || 'test'}-${Date.now()}.mp4`,
+            type: 'video/mp4',
+          };
+          recordedVideoRef.current = video;
+          recorderRef.current = null;
+          setIsRecordingVideo(false);
+          recordingFinishResolverRef.current?.(video);
+          recordingFinishResolverRef.current = null;
+        },
+        err => {
+          console.warn('[Assessment proctoring] Recording error:', err);
+          recorderRef.current = null;
+          setIsRecordingVideo(false);
+          recordingFinishResolverRef.current?.(null);
+          recordingFinishResolverRef.current = null;
+        },
+      );
+      recorderRef.current = recorder;
+      setIsRecordingVideo(true);
+    } catch (err) {
+      console.warn('[Assessment proctoring] Could not start video recording:', err);
+    } finally {
+      recordingStartingRef.current = false;
+    }
+  }, [device, durationMinutes, hasPermission, isWeb, proctorVideoOutput, test.id]);
+
+  // Start recording shortly after the proctoring camera mounts in the active phase.
+  useEffect(() => {
+    if (phase !== 'active') return;
+    if (!isWeb && (!device || !hasPermission)) return;
+    const timer = setTimeout(() => {
+      void startProctoringRecording();
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [phase, isWeb, device, hasPermission, startProctoringRecording]);
+
+  useEffect(
+    () => () => {
+      if (recorderRef.current) {
+        void recorderRef.current.cancelRecording().catch(() => {});
+        recorderRef.current = null;
+      }
+    },
+    [],
   );
 
   const activeQuestions: any[] =
@@ -5011,13 +5098,23 @@ export const RenderStudentTest = ({
     const identityBlocked = pending.flagged || graded.identityBlocked === true;
     gradedAnswersRef.current = graded.answers || [];
     setAnswersRevealed(!!graded.answersRevealed);
+    if (identityBlocked) {
+      setCancellationReasons(
+        Array.isArray(graded.flagReasons) && graded.flagReasons.length > 0
+          ? graded.flagReasons
+          : verifyMessage
+            ? [verifyMessage]
+            : ['Identity verification could not be confirmed.'],
+      );
+      setVideoAttachedForReview(!!graded.proctoringVideoUrl);
+    }
     setFinalResult({
       score: identityBlocked ? 0 : graded.score,
       total: graded.total || test.totalMarks,
       correct: identityBlocked ? 0 : graded.correct,
     });
     goTo(identityBlocked ? 'rejected' : 'done');
-  }, [onSubmit, test.totalMarks, goTo]);
+  }, [onSubmit, test.totalMarks, goTo, verifyMessage]);
 
   const handleFinalSubmit = async (forced = false) => {
     // A forced submit (time up, too many violations) may interrupt the
@@ -5026,6 +5123,9 @@ export const RenderStudentTest = ({
     if (submitLockRef.current && !interruptingLiveness) return;
     submitLockRef.current = true;
     if (snapshotTimerRef.current) clearTimeout(snapshotTimerRef.current);
+    // Stop and save the proctoring video before the liveness camera takes over
+    // the front camera or before finalizing a forced submission.
+    await stopProctoringRecording();
     // Interactive liveness check first, so a photo held up to the camera
     // can't pass. Not on a forced submit: nobody is waiting to do it.
     if (!forced && !isWeb && user.schoolAvatarUrl && hasPermission && device) {
@@ -5090,6 +5190,25 @@ export const RenderStudentTest = ({
     const flagged = identity.outcome === 'mismatch';
     if (flagged) setVerifyMessage(identity.message || null);
 
+    const hasProctoringIssue =
+      flagged ||
+      identity.outcome !== 'verified' ||
+      cheatingCount > 0 ||
+      interruptionsRef.current.length > 0 ||
+      snapshotsRef.current.some(s => s.outcome !== 'ok');
+
+    let proctoringVideoUrl: string | null = null;
+    if (hasProctoringIssue && recordedVideoRef.current) {
+      const uploadRes = await uploadAssessmentProctoringVideo({
+        testId: String(test.id || (test as any)._id || ''),
+        courseId: course?.courseId,
+        file: recordedVideoRef.current,
+      });
+      if (uploadRes.success && uploadRes.videoUrl) {
+        proctoringVideoUrl = uploadRes.videoUrl;
+      }
+    }
+
     const submittedAt = new Date();
     submittedAtRef.current = submittedAt;
     pendingRef.current = {
@@ -5125,6 +5244,7 @@ export const RenderStudentTest = ({
           ).length,
           lookAwayCount: snapshotsRef.current.filter(s => s.outcome === 'away')
             .length,
+          proctoringVideoUrl,
         },
         startTime:
           safeParseDate((submissionMetadata as any)?.startTime) ?? undefined,
@@ -5521,11 +5641,12 @@ export const RenderStudentTest = ({
                     ]}
                   >
                     <Text style={CourseActionStyles.boldText}>
-                      Identity checks:{' '}
+                      Identity checks & video:{' '}
                     </Text>
-                    Your front camera stays on. Photos are taken at random times
-                    and when you submit, and matched against your school profile
-                    picture. Only you should be in view.
+                    Your front camera stays on and records video during the
+                    test. Photos are matched against your school profile
+                    picture. If your test is flagged or cancelled, the recording
+                    is attached so your lecturer can review why.
                   </Text>
                 </View>
                 <View style={CourseActionStyles.testInsBlock}>
@@ -6229,7 +6350,7 @@ export const RenderStudentTest = ({
                     { color: colors.primary, marginTop: 10 },
                   ]}
                 >
-                  Submission Flagged
+                  Submission Cancelled
                 </Text>
                 <Text
                   style={[
@@ -6237,12 +6358,36 @@ export const RenderStudentTest = ({
                     { color: colors.text },
                   ]}
                 >
-                  {verifyMessage ||
-                    'Your identity could not be verified against your profile picture.'}
-                  {'\n\n'}
-                  Your submission was recorded and flagged for your lecturer to
-                  review.
+                  Your test was cancelled and recorded with a score of 0 for the
+                  following reason{cancellationReasons.length === 1 ? '' : 's'}:
                 </Text>
+                <View style={reportUi.reasonListStudent}>
+                  {(cancellationReasons.length > 0
+                    ? cancellationReasons
+                    : [
+                        verifyMessage ||
+                          'Your identity could not be verified against your profile picture.',
+                      ]
+                  ).map((reason, idx) => (
+                    <Text
+                      key={idx}
+                      style={[reportUi.reasonItemText, { color: colors.text }]}
+                    >
+                      • {reason}
+                    </Text>
+                  ))}
+                </View>
+                {videoAttachedForReview && (
+                  <Text
+                    style={[
+                      CourseActionStyles.testAdviceText,
+                      { color: colors.text, fontSize: 12 },
+                    ]}
+                  >
+                    A proctoring video recording was attached so your lecturer
+                    can review what happened.
+                  </Text>
+                )}
                 <CustomButton
                   title="Back to Home"
                   iconName="home"
@@ -6371,7 +6516,7 @@ export const RenderStudentTest = ({
             <View style={CourseActionStyles.testCameraLive}>
               <View style={CourseActionStyles.testCameraLiveDot} />
               <Text style={CourseActionStyles.testCameraLiveText}>
-                PROCTORED
+                {isRecordingVideo ? 'REC · PROCTORED' : 'PROCTORED'}
               </Text>
             </View>
           </View>
@@ -6847,205 +6992,719 @@ export const LecturerLectureScheduleView = ({
 };
 export const AssessmentReportScreen = ({ route }: any) => {
   const { colors, isDarkMode } = useTheme();
-  const { testId } = route.params;
+  const testId: string | undefined =
+    route?.params?.testId || route?.params?.assessmentId;
   const [reportData, setReportData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [activeVideo, setActiveVideo] = useState<{
+    url: string;
+    studentName: string;
+  } | null>(null);
 
-  useEffect(() => {
-    const fetchReportAndStats = async () => {
-      setLoading(true);
-      const response = await getAssessmentAnalysisUrl(testId);
+  const loadReport = useCallback(
+    async (refresh = false) => {
+      if (!testId) {
+        setError('Missing assessment identifier.');
+        setLoading(false);
+        return;
+      }
+      if (refresh) setRefreshing(true);
+      else setLoading(true);
+      setError(null);
+
+      const response = await getAssessmentAnalysisUrl(testId, undefined, {
+        refresh,
+      });
 
       if (response.success && response.data) {
-        setPdfUrl(response.data.downloadUrl);
-        if (response.data.assessmentAnalytics) {
-          setReportData(response.data.assessmentAnalytics);
-        }
+        setPdfUrl(response.data.downloadUrl || null);
+        setReportData(response.data.assessmentAnalytics || null);
       } else {
-        Alert.alert(
-          'Error',
-          response.error || 'Could not retrieve report metrics.',
-        );
+        setError(response.error || 'Could not retrieve report metrics.');
       }
       setLoading(false);
-    };
+      setRefreshing(false);
+    },
+    [testId],
+  );
 
-    fetchReportAndStats();
-  }, [testId]);
+  useEffect(() => {
+    loadReport(false);
+  }, [loadReport]);
 
   const handleDownloadPDF = async () => {
     if (!pdfUrl) {
-      Alert.alert('Hold on', 'The report download link is not ready yet.');
+      Toast.show({
+        type: 'info',
+        text1: 'Hold on',
+        text2: 'The report download link is not ready yet.',
+      });
       return;
     }
+    setDownloading(true);
     try {
-      const supported = await Linking.canOpenURL(pdfUrl);
-      if (supported) {
-        await Linking.openURL(pdfUrl);
-      } else {
-        Alert.alert(
-          'Error',
-          'Your device cannot open this type of URL link directly.',
-        );
-      }
-    } catch (err) {
-      console.error('Failed to open download link:', err);
+      const safeTitle = String(reportData?.test?.title || 'Assessment')
+        .replace(/[^a-zA-Z0-9_-]+/g, '_')
+        .slice(0, 50);
+      const dateStr = new Date().toISOString().split('T')[0];
+      await downloadFile(
+        pdfUrl,
+        `Analysis_${safeTitle}_${dateStr}.pdf`,
+        'application/pdf',
+      );
+    } finally {
+      setDownloading(false);
     }
   };
-  const passed = reportData?.analytics?.passedCount || 0;
-  const failed = reportData?.analytics?.failedCount || 0;
+
+  if (loading) {
+    return (
+      <View
+        style={[
+          reportUi.center,
+          { backgroundColor: colors.backgroundSecondary },
+        ]}
+      >
+        <ActivityIndicator size="large" color={PRIMARY_COLOR} />
+        <Text style={[reportUi.mutedText, { color: colors.text }]}>
+          Loading assessment report…
+        </Text>
+      </View>
+    );
+  }
+
+  if (error || !reportData) {
+    return (
+      <View
+        style={[
+          CourseActionStyles.container,
+          { backgroundColor: colors.backgroundSecondary },
+        ]}
+      >
+        <PageHeader title="Assessment Report" showBackButton />
+        <EmptyState
+          iconName="assessment"
+          title="Could not load report"
+          subtitle={error || 'No report analytics are available yet.'}
+          buttonText="Try again"
+          onPress={() => loadReport(false)}
+        />
+      </View>
+    );
+  }
+
+  const submissions: any[] = Array.isArray(reportData.submissions)
+    ? reportData.submissions
+    : [];
+  const absentees: any[] = Array.isArray(reportData.absentees)
+    ? reportData.absentees
+    : [];
+  const flaggedSubmissions: any[] = Array.isArray(reportData.flaggedSubmissions)
+    ? reportData.flaggedSubmissions
+    : submissions.filter(s => s.isFlagged || s.isCancelled);
+  const analytics = reportData.analytics || {};
+  const passed = analytics.passedCount || 0;
+  const failed = analytics.failedCount || 0;
+  const passRate = analytics.passRate ?? 0;
+  const cancelledCount =
+    analytics.cancelledCount ??
+    flaggedSubmissions.filter(s => s.isCancelled || s.status === 'cancelled')
+      .length;
+  const totalMarks = Number(reportData.test?.totalMarks) || 0;
+
   const pieData = [
     {
       name: 'Passed',
       population: passed,
       color: colors.success || '#27ae60',
       legendFontColor: colors.text || '#7F7F7F',
-      legendFontSize: 14,
+      legendFontSize: 13,
     },
     {
       name: 'Failed',
       population: failed,
       color: colors.primary || '#e74c3c',
       legendFontColor: colors.text || '#7F7F7F',
-      legendFontSize: 14,
+      legendFontSize: 13,
     },
   ];
 
-  if (loading)
-    return (
-      <ActivityIndicator
-        size="large"
-        style={{ flex: 1 }}
-        color={PRIMARY_COLOR}
-      />
-    );
-
   return (
-    <ScrollView
+    <View
       style={[
         CourseActionStyles.container,
         { backgroundColor: colors.backgroundSecondary },
       ]}
     >
-      <PageHeader
-        title={`Assessment Analyis Report for ${reportData.test.title}`}
-        rightElement={
-          <CustomButton
-            title="Download Report"
-            onPress={handleDownloadPDF}
-            iconName="file-download"
-            iconColor="#fff"
-            style={CourseActionStyles.downloadBtn}
-          />
-        }
-      />
-      <View style={CourseActionStyles.row}>
-        <View style={CourseActionStyles.card}>
-          <Text style={[CourseActionStyles.cardLabel, { color: colors.text }]}>
-            Pass Rate
-          </Text>
-          <Text
-            style={[CourseActionStyles.cardValue, { color: colors.success }]}
+      <ScrollView contentContainerStyle={reportUi.scrollContent}>
+        <PageHeader
+          title={reportData.test?.title || 'Assessment Report'}
+          showBackButton
+          rightElement={
+            <View style={reportUi.headerActions}>
+              <TouchableOpacity
+                onPress={() => loadReport(true)}
+                disabled={refreshing}
+                style={[reportUi.iconBtn, { borderColor: colors.border }]}
+                accessibilityLabel="Refresh report"
+              >
+                {refreshing ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <MaterialIcons
+                    name="refresh"
+                    size={20}
+                    color={colors.primary}
+                  />
+                )}
+              </TouchableOpacity>
+            </View>
+          }
+        />
+
+        <CustomButton
+          title={downloading ? 'Downloading PDF…' : 'Download PDF Report'}
+          onPress={handleDownloadPDF}
+          disabled={downloading || !pdfUrl}
+          isLoading={downloading}
+          iconName="file-download"
+          style={reportUi.downloadBtn}
+        />
+
+        <View style={reportUi.kpiGrid}>
+          <View
+            style={[
+              reportUi.kpiCard,
+              { backgroundColor: colors.background, borderColor: colors.border },
+            ]}
           >
-            {reportData.passRate}%
-          </Text>
+            <Text style={[reportUi.kpiLabel, { color: colors.text }]}>
+              Pass Rate
+            </Text>
+            <Text style={[reportUi.kpiValue, { color: colors.success }]}>
+              {passRate}%
+            </Text>
+          </View>
+          <View
+            style={[
+              reportUi.kpiCard,
+              { backgroundColor: colors.background, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[reportUi.kpiLabel, { color: colors.text }]}>
+              Submitted
+            </Text>
+            <Text style={[reportUi.kpiValue, { color: colors.textDarker }]}>
+              {submissions.length}
+            </Text>
+          </View>
+          <View
+            style={[
+              reportUi.kpiCard,
+              { backgroundColor: colors.background, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[reportUi.kpiLabel, { color: colors.text }]}>
+              Missed
+            </Text>
+            <Text
+              style={[reportUi.kpiValue, { color: colors.criticalSeverity }]}
+            >
+              {absentees.length}
+            </Text>
+          </View>
+          <View
+            style={[
+              reportUi.kpiCard,
+              { backgroundColor: colors.background, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[reportUi.kpiLabel, { color: colors.text }]}>
+              Cancelled / Flagged
+            </Text>
+            <Text style={[reportUi.kpiValue, { color: '#d35400' }]}>
+              {cancelledCount} / {flaggedSubmissions.length}
+            </Text>
+          </View>
         </View>
-        <View style={CourseActionStyles.card}>
-          <Text style={[CourseActionStyles.cardLabel, { color: colors.text }]}>
-            Total Submissions
-          </Text>
-          <Text style={[CourseActionStyles.cardValue, { color: colors.text }]}>
-            {reportData.submissions.length}
-          </Text>
-        </View>
-      </View>
-      <Text style={[CourseActionStyles.sectionTitle2, { color: colors.text }]}>
-        Performance Overview
-      </Text>
-      <PieChart
-        data={pieData}
-        width={350}
-        height={200}
-        chartConfig={getChartConfig(colors, isDarkMode)}
-        accessor={'population'}
-        backgroundColor={'transparent'}
-        paddingLeft={'15'}
-        center={[10, 0]}
-        absolute
-      />
-      <Text
-        style={[
-          CourseActionStyles.sectionTitle2,
-          { color: colors.text, marginTop: 15 },
-        ]}
-      >
-        Top Performers
-      </Text>
-      {reportData?.analytics?.topPerformers?.map((s: any, i: number) => (
-        <View key={i} style={CourseActionStyles.listItem}>
-          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+
+        {submissions.length > 0 && (
+          <>
+            <Text
+              style={[reportUi.sectionTitle, { color: colors.textDarker }]}
+            >
+              Performance Overview
+            </Text>
+            <PieChart
+              data={pieData}
+              width={Math.min(width - 32, 420)}
+              height={190}
+              chartConfig={getChartConfig(colors, isDarkMode)}
+              accessor={'population'}
+              backgroundColor={'transparent'}
+              paddingLeft={'15'}
+              center={[10, 0]}
+              absolute
+            />
+          </>
+        )}
+
+        <Text style={[reportUi.sectionTitle, { color: colors.textDarker }]}>
+          Top Performers
+        </Text>
+        {analytics.topPerformers?.length ? (
+          analytics.topPerformers.map((s: any, i: number) => (
             <View
+              key={s.id || s.studentId || i}
               style={[
-                CourseActionStyles.topPerformersdiv,
-                { backgroundColor: colors.btnColor },
+                reportUi.rowCard,
+                { backgroundColor: colors.background },
               ]}
             >
-              <Text style={CourseActionStyles.topPerformersdivText}>
-                {i + 1}
+              <View style={reportUi.rowLeft}>
+                <View
+                  style={[
+                    CourseActionStyles.topPerformersdiv,
+                    { backgroundColor: colors.btnColor },
+                  ]}
+                >
+                  <Text style={CourseActionStyles.topPerformersdivText}>
+                    {i + 1}
+                  </Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[reportUi.rowTitle, { color: colors.textDarker }]}
+                  >
+                    {s.studentName || 'Unknown student'}
+                  </Text>
+                  <Text style={[reportUi.rowSub, { color: colors.text }]}>
+                    {s.matricNumber || 'N/A'}
+                  </Text>
+                </View>
+              </View>
+              <Text style={[reportUi.scoreBadge, { color: colors.textDarker }]}>
+                {s.score}/{totalMarks}
               </Text>
             </View>
-            <Text style={CourseActionStyles.sectionText}>{s.studentName}</Text>
-          </View>
-          <Text style={[CourseActionStyles.scoreText, { color: colors.text }]}>
-            {s.score}/{reportData?.test?.totalMarks || 0}
+          ))
+        ) : (
+          <Text style={[reportUi.emptyText, { color: colors.text }]}>
+            No top performers available.
           </Text>
-        </View>
-      ))}
-      {(!reportData?.analytics?.topPerformers ||
-        reportData.analytics.topPerformers.length === 0) && (
-        <Text
-          style={[
-            CourseActionStyles.emptyTopPerformersdivText,
-            { color: colors.text },
-          ]}
-        >
-          No top performers available.
+        )}
+
+        <Text style={[reportUi.sectionTitle, { color: colors.textDarker }]}>
+          Cancelled & Flagged Submissions ({flaggedSubmissions.length})
         </Text>
-      )}
-      <Text style={[CourseActionStyles.sectionTitle2, { color: colors.text, marginTop: 15 }]}>
-        Students who did not submit
-      </Text>
-      {reportData.absentees?.length ? reportData.absentees.map((student: any, i: number) => (
-        <View key={student.uid || student.matricNumber || i} style={CourseActionStyles.listItem}>
-          <Text style={CourseActionStyles.sectionText}>{student.studentName || 'Unknown student'}</Text>
-          <Text style={[CourseActionStyles.scoreText, { color: colors.criticalSeverity }]}>Missed</Text>
-        </View>
-      )) : (
-        <Text style={[CourseActionStyles.emptyTopPerformersdivText, { color: colors.text }]}>
-          Everyone enrolled submitted this test.
+        {flaggedSubmissions.length ? (
+          flaggedSubmissions.map((sub: any, i: number) => {
+            const isCancelled = !!sub.isCancelled || sub.status === 'cancelled';
+            const proctoring = sub.proctoringData || {};
+            const reasons: string[] =
+              Array.isArray(sub.flagReasons) && sub.flagReasons.length > 0
+                ? sub.flagReasons
+                : [
+                    sub.cancellationReason ||
+                      'Flagged during automated proctoring.',
+                  ];
+            const videoUrl: string | null =
+              sub.proctoringVideoUrl || proctoring.proctoringVideoUrl || null;
+            const interruptions: any[] = Array.isArray(proctoring.interruptions)
+              ? proctoring.interruptions
+              : [];
+
+            return (
+              <View
+                key={sub.id || sub.studentId || i}
+                style={[
+                  reportUi.flagCard,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: isCancelled ? '#c0392b' : '#d35400',
+                  },
+                ]}
+              >
+                <View style={reportUi.flagHeader}>
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      style={[reportUi.rowTitle, { color: colors.textDarker }]}
+                    >
+                      {sub.studentName || sub.studentId || 'Unknown student'}
+                    </Text>
+                    <Text style={[reportUi.rowSub, { color: colors.text }]}>
+                      {sub.matricNumber || 'N/A'} · Score: {sub.score ?? 0}/
+                      {totalMarks}
+                    </Text>
+                  </View>
+                  <View
+                    style={[
+                      reportUi.statusPill,
+                      {
+                        backgroundColor: isCancelled
+                          ? '#c0392b22'
+                          : '#d3540022',
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        reportUi.statusPillText,
+                        { color: isCancelled ? '#c0392b' : '#d35400' },
+                      ]}
+                    >
+                      {isCancelled ? 'CANCELLED' : 'FLAGGED'}
+                    </Text>
+                  </View>
+                </View>
+
+                <Text
+                  style={[reportUi.reasonHeading, { color: colors.textDarker }]}
+                >
+                  Why it was {isCancelled ? 'cancelled' : 'flagged'}:
+                </Text>
+                {reasons.map((reason, rIdx) => (
+                  <Text
+                    key={rIdx}
+                    style={[reportUi.reasonItemText, { color: colors.text }]}
+                  >
+                    • {reason}
+                  </Text>
+                ))}
+
+                <View style={reportUi.metricWrap}>
+                  <Text style={[reportUi.metricChip, { color: colors.text }]}>
+                    Strikes: {proctoring.totalStrikes || 0}
+                  </Text>
+                  <Text style={[reportUi.metricChip, { color: colors.text }]}>
+                    Left app: {proctoring.tabSwitchCount || 0}
+                  </Text>
+                  <Text style={[reportUi.metricChip, { color: colors.text }]}>
+                    Look-aways: {proctoring.lookAwayCount || 0}
+                  </Text>
+                  <Text style={[reportUi.metricChip, { color: colors.text }]}>
+                    Extra faces: {proctoring.multipleFaceCount || 0}
+                  </Text>
+                  <Text style={[reportUi.metricChip, { color: colors.text }]}>
+                    Mismatches: {proctoring.identityMismatches || 0}
+                  </Text>
+                  {interruptions.length > 0 && (
+                    <Text style={[reportUi.metricChip, { color: colors.text }]}>
+                      Interruptions: {interruptions.length}
+                    </Text>
+                  )}
+                </View>
+
+                {videoUrl ? (
+                  <TouchableOpacity
+                    style={[
+                      reportUi.videoBtn,
+                      { backgroundColor: colors.primary },
+                    ]}
+                    onPress={() =>
+                      setActiveVideo({
+                        url: videoUrl,
+                        studentName: sub.studentName || 'Student',
+                      })
+                    }
+                  >
+                    <MaterialIcons name="videocam" size={18} color="#fff" />
+                    <Text style={reportUi.videoBtnText}>
+                      Watch Proctoring Video
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <Text style={[reportUi.noVideoText, { color: colors.text }]}>
+                    No proctoring video attached for this submission.
+                  </Text>
+                )}
+              </View>
+            );
+          })
+        ) : (
+          <Text style={[reportUi.emptyText, { color: colors.text }]}>
+            No submissions were cancelled or flagged.
+          </Text>
+        )}
+
+        <Text style={[reportUi.sectionTitle, { color: colors.textDarker }]}>
+          Students Who Missed ({absentees.length})
         </Text>
-      )}
-      <Text style={[CourseActionStyles.sectionTitle2, { color: colors.text, marginTop: 15 }]}>
-        Flagged submissions
-      </Text>
-      {reportData.submissions?.filter((submission: any) => submission.isFlagged).length ? (
-        reportData.submissions.filter((submission: any) => submission.isFlagged).map((submission: any, i: number) => (
-          <View key={submission.id || submission.studentId || i} style={CourseActionStyles.listItem}>
-            <Text style={CourseActionStyles.sectionText}>
-              {submission.studentName || submission.studentId || 'Unknown student'}
+        {absentees.length ? (
+          absentees.map((student: any, i: number) => (
+            <View
+              key={student.uid || student.matricNumber || i}
+              style={[
+                reportUi.rowCard,
+                { backgroundColor: colors.background },
+              ]}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={[reportUi.rowTitle, { color: colors.textDarker }]}>
+                  {student.studentName || 'Unknown student'}
+                </Text>
+                <Text style={[reportUi.rowSub, { color: colors.text }]}>
+                  {student.matricNumber || 'N/A'}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  reportUi.statusPillText,
+                  { color: colors.criticalSeverity },
+                ]}
+              >
+                MISSED
+              </Text>
+            </View>
+          ))
+        ) : (
+          <Text style={[reportUi.emptyText, { color: colors.text }]}>
+            Everyone enrolled submitted this test.
+          </Text>
+        )}
+
+        <Text style={[reportUi.sectionTitle, { color: colors.textDarker }]}>
+          All Submissions ({submissions.length})
+        </Text>
+        {submissions.length ? (
+          submissions.map((sub: any, i: number) => {
+            const isCancelled = !!sub.isCancelled || sub.status === 'cancelled';
+            const isFlagged = !!sub.isFlagged;
+            const passedItem = !isCancelled && Number(sub.score) >= totalMarks / 2;
+            const badgeText = isCancelled
+              ? 'CANCELLED'
+              : isFlagged
+                ? 'FLAGGED'
+                : passedItem
+                  ? 'PASSED'
+                  : 'FAILED';
+            const badgeColor = isCancelled
+              ? '#c0392b'
+              : isFlagged
+                ? '#d35400'
+                : passedItem
+                  ? colors.success
+                  : colors.criticalSeverity;
+            return (
+              <View
+                key={sub.id || sub.studentId || i}
+                style={[
+                  reportUi.rowCard,
+                  { backgroundColor: colors.background },
+                ]}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[reportUi.rowTitle, { color: colors.textDarker }]}
+                  >
+                    {sub.studentName || 'Unknown student'}
+                  </Text>
+                  <Text style={[reportUi.rowSub, { color: colors.text }]}>
+                    {sub.matricNumber || 'N/A'}
+                  </Text>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text
+                    style={[reportUi.scoreBadge, { color: colors.textDarker }]}
+                  >
+                    {sub.score ?? 0}/{totalMarks}
+                  </Text>
+                  <Text style={[reportUi.statusPillText, { color: badgeColor }]}>
+                    {badgeText}
+                  </Text>
+                </View>
+              </View>
+            );
+          })
+        ) : (
+          <Text style={[reportUi.emptyText, { color: colors.text }]}>
+            No submissions recorded yet.
+          </Text>
+        )}
+      </ScrollView>
+
+      <Modal
+        visible={!!activeVideo}
+        transparent={false}
+        animationType="slide"
+        onRequestClose={() => setActiveVideo(null)}
+      >
+        <SafeAreaView style={reportUi.videoModal}>
+          <View style={reportUi.videoModalHeader}>
+            <TouchableOpacity
+              onPress={() => setActiveVideo(null)}
+              hitSlop={10}
+              accessibilityLabel="Close video"
+            >
+              <MaterialIcons name="close" size={24} color="#fff" />
+            </TouchableOpacity>
+            <Text style={reportUi.videoModalTitle} numberOfLines={1}>
+              {activeVideo?.studentName} — Proctoring Video
             </Text>
-            <Text style={[CourseActionStyles.scoreText, { color: colors.criticalSeverity }]}>Flagged</Text>
+            {activeVideo?.url ? (
+              <TouchableOpacity
+                onPress={() =>
+                  downloadFile(
+                    activeVideo.url,
+                    `proctoring_${activeVideo.studentName.replace(/\s+/g, '_')}.mp4`,
+                    'video/mp4',
+                  )
+                }
+                hitSlop={10}
+                accessibilityLabel="Download proctoring video"
+              >
+                <MaterialIcons name="file-download" size={22} color="#fff" />
+              </TouchableOpacity>
+            ) : (
+              <View style={{ width: 22 }} />
+            )}
           </View>
-        ))
-      ) : (
-        <Text style={[CourseActionStyles.emptyTopPerformersdivText, { color: colors.text }]}>
-          No submissions were flagged.
-        </Text>
-      )}
-    </ScrollView>
+          {activeVideo?.url &&
+            (Platform.OS === 'web' ? (
+              React.createElement('video', {
+                src: activeVideo.url,
+                controls: true,
+                autoPlay: true,
+                style: { width: '100%', flex: 1, backgroundColor: '#000' },
+              })
+            ) : (
+              <Video
+                source={{ uri: activeVideo.url }}
+                style={{ flex: 1, backgroundColor: '#000' }}
+                controls
+                resizeMode="contain"
+              />
+            ))}
+        </SafeAreaView>
+      </Modal>
+    </View>
   );
 };
+
+const reportUi = StyleSheet.create({
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  mutedText: { fontSize: 13, fontWeight: '600' },
+  scrollContent: { paddingBottom: 40, paddingHorizontal: 14 },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  downloadBtn: { marginTop: 8, marginBottom: 14, borderRadius: 14, height: 48 },
+  kpiGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 16,
+  },
+  kpiCard: {
+    width: '48%',
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 12,
+  },
+  kpiLabel: { fontSize: 12, opacity: 0.75, marginBottom: 4 },
+  kpiValue: { fontSize: 20, fontWeight: '800' },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    marginTop: 18,
+    marginBottom: 10,
+  },
+  rowCard: {
+    borderRadius: 14,
+    padding: 12,
+    marginBottom: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  rowLeft: { flexDirection: 'row', alignItems: 'center', flex: 1, gap: 10 },
+  rowTitle: { fontSize: 14, fontWeight: '700' },
+  rowSub: { fontSize: 12, opacity: 0.75, marginTop: 2 },
+  scoreBadge: { fontSize: 14, fontWeight: '800' },
+  flagCard: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 14,
+    marginBottom: 10,
+  },
+  flagHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  statusPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  statusPillText: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.4 },
+  reasonHeading: { fontSize: 12.5, fontWeight: '700', marginTop: 10 },
+  reasonItemText: { fontSize: 12.5, lineHeight: 18, marginTop: 3 },
+  reasonListStudent: {
+    width: '100%',
+    marginTop: 6,
+    marginBottom: 12,
+    paddingHorizontal: 6,
+  },
+  metricWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 10,
+  },
+  metricChip: {
+    fontSize: 11,
+    fontWeight: '600',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    backgroundColor: 'rgba(128,128,128,0.12)',
+  },
+  videoBtn: {
+    marginTop: 12,
+    height: 40,
+    borderRadius: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  videoBtnText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  noVideoText: { fontSize: 11.5, opacity: 0.7, marginTop: 10 },
+  emptyText: { fontSize: 13, opacity: 0.75, marginBottom: 6 },
+  videoModal: { flex: 1, backgroundColor: '#000' },
+  videoModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    gap: 12,
+  },
+  videoModalTitle: {
+    flex: 1,
+    color: '#fff',
+    fontSize: 14,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+});
 // Nigerian 5-point scale bands on a percentage.
 const gradeFor = (pct: number) =>
   pct >= 70

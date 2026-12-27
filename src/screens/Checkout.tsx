@@ -503,6 +503,7 @@ export const CheckoutScreen = () => {
     homeItems.length,
     payAmount,
     buyerCurrency,
+    handleProceedToCheckoutPayment,
   ]);
 
   return (

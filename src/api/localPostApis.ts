@@ -2447,6 +2447,45 @@ export const uploadAssignmentAttachments = async (
     };
   }
 };
+export const uploadAssessmentProctoringVideo = async ({
+  testId,
+  courseId,
+  file,
+}: {
+  testId: string;
+  courseId?: string;
+  file: UploadFilePayload;
+}): Promise<{ success: boolean; videoUrl?: string; message?: string }> => {
+  try {
+    const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
+    const formData = new FormData();
+    formData.append('testId', testId);
+    if (courseId) formData.append('courseId', courseId);
+    await appendFile(formData, 'video', file);
+
+    const response = await fetchWithAuth(
+      `${cleanBaseUrl}/users/student/class/test/proctoring-video`,
+      {
+        method: 'POST',
+        body: formData,
+      },
+    );
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result?.videoUrl) {
+      return {
+        success: false,
+        message: result?.message || 'Could not upload proctoring video.',
+      };
+    }
+    return { success: true, videoUrl: result.videoUrl };
+  } catch (error: any) {
+    return {
+      success: false,
+      message: error?.message || 'Network error while uploading video.',
+    };
+  }
+};
+
 export const submitStudentTest = async (
   payload: any,
   signal?: AbortSignal,
@@ -3014,7 +3053,8 @@ export interface PaymentIntent {
   amount: number;
   currency: string;
   title: string;
-  customer: { email: string; name: string };
+  checkoutUrl?: string;
+  customer: { email: string; name: string; phonenumber?: string };
   subtotal?: number;
   delivery?: number;
 }

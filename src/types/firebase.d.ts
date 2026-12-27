@@ -820,12 +820,38 @@ export interface TestSubmission {
   matricNumber: string; 
   answers: { questionId: string; studentAnswer: string }[];
   score: number;
-  status: 'submitted' | 'graded' | 'pending';
+  status: 'submitted' | 'graded' | 'pending' | 'cancelled';
+  isCancelled?: boolean;
+  cancellationReason?: string | null;
+  isFlagged?: boolean;
+  flagReasons?: string[];
+  verificationStatus?: string;
+  proctoringVideoUrl?: string | null;
   submittedAt: Date;
   proctoringData?: {
     deviceId: string;
     entrySelfieUrl: string;
+    liveness?: string | null;
     tabSwitchCount: number;
+    totalStrikes?: number;
+    identityMismatches?: number;
+    multipleFaceCount?: number;
+    lookAwayCount?: number;
+    interruptions?: Array<{
+      at: string;
+      seconds: number;
+      kind: 'brief' | 'left';
+      counted: boolean;
+    }>;
+    snapshots?: Array<{
+      at: string;
+      reason: string;
+      outcome: string;
+      faceCount?: number | null;
+      lookingAtScreen?: boolean | null;
+      suspicious?: string | null;
+    }>;
+    proctoringVideoUrl?: string | null;
     ipAddress: string;
   };
   startTime?: Date

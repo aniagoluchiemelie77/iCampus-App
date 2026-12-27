@@ -29,6 +29,7 @@ const WEB_STUBBED_PACKAGES = [
   'react-native-sound',
   'react-native-vision-camera',
   'react-native-vision-camera-face-detector',
+  'react-native-webview',
 ];
 // Native-only components that wrap content: real web versions instead.
 const WEB_REPLACEMENTS = {
